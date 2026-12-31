@@ -154,7 +154,8 @@ jobs:
           target: ${{ matrix.target }}
           arch: ${{ matrix.arch }}
           profile: ${{ matrix.profile }}
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          # Not swiftshader_indirect: that older graphics engine often takes the whole emulated phone down with it.
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash -c 'set -o pipefail; bash checks/android.sh apk/app.apk ${{ matrix.kind }} out apk/NetOdometer-9.9.9-android.apk 9.9.9 2>&1 | tee out/checks.txt'
       - uses: actions/upload-artifact@v4
         if: always()

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -352,6 +353,31 @@ public class DashboardTests
         Assert.Contains("Allow", s.View.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Select(Screen.Says));
         s.Save("phone-settings-no-access");
     });
+
+    [Theory]
+    [InlineData(412, 915)]
+    [InlineData(411, 731)]
+    public Task Turning_a_phone_settles_at_every_stop_of_the_walkthrough(int width, int height) => OnScreen(width, height, new On(DeviceKind.Phone), ThemeVariant.Light, async s =>
+    {
+        var card = s.Find<Border>("TourCard");
+        var moves = 0;
+        card.PropertyChanged += (_, e) => { if (e.Property == Layoutable.MarginProperty || e.Property == Visual.BoundsProperty) moves++; };
+        for (var stop = 1; stop <= 4; stop++)
+        {
+            foreach (var (w, h) in new[] { (height, width), (width, height) })
+            {
+                (s.Window.Width, s.Window.Height) = (w, h);
+                await s.SettleAsync(0.6);
+                s.Save($"phone-tour-{stop}-{w}x{h}");
+                moves = 0;
+                await s.SettleAsync(0.3);
+                Assert.True(moves == 0, $"stop {stop} at {w} by {h}: the card is still moving, {moves} times in 0.3 s");
+                var at = card.TranslatePoint(default, s.Window)!.Value;
+                Assert.True(at.X >= 0 && at.Y >= 0 && at.X + card.Bounds.Width <= w + 0.5 && at.Y + card.Bounds.Height <= h + 0.5, $"stop {stop} at {w} by {h}: the card is at {at}, {card.Bounds.Size}");
+            }
+            if (stop < 4) await s.ClickAsync(s.Button("Next"));
+        }
+    }, newcomer: true);
 
     // ---------- A TV ----------
 

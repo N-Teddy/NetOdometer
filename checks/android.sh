@@ -9,6 +9,11 @@ work=$(mktemp -d) # the system clears this
 api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 # Said where GitHub shows it on the run's page. Not on stdout, which some callers read.
 problem() { echo "FAILED: $*" >&2; [[ -n ${GITHUB_ACTIONS:-} ]] && echo "::error title=${GITHUB_JOB:-} $kind API ${api:-}::$*" >&2; echo x >> "$work/problems"; }
+# Starts a part of the check. Everything after the device itself has died would only be noise, or wait forever.
+part() {
+  [[ $(timeout 20 adb get-state 2>/dev/null) == device ]] || { problem "the emulated device stopped working before: $*"; exit 1; }
+  echo "== $*"
+}
 shot() { adb exec-out screencap -p > "$out/$kind-$1.png"; }
 key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.6; done; }
 running() { adb shell pidof $pkg | grep -q '[0-9]' || problem "not running $1"; }
@@ -29,15 +34,16 @@ echo "Time on the device: $(adb shell date | tr -d '\r')"
 adb install -r "$apk" || { echo "FAILED: install"; exit 1; }
 if [[ $kind == tv ]]; then adb shell dumpsys package $pkg | grep -q LEANBACK_LAUNCHER || problem "the TV home screen would not list it"; fi
 
-echo "== First start, usage access not allowed yet"
+part "First start, usage access not allowed yet"
 open; sleep 15; running "after the first start"; shot 1-first-start; idle "first start"
 
-echo "== Usage access allowed while the app is in the background"
+part "Usage access allowed while the app is in the background"
 key 3
 adb shell appops set $pkg GET_USAGE_STATS allow
 sleep 2; open; sleep 14; running "after access was allowed"; shot 2-with-access
+[[ $kind == phone ]] && { key 4; sleep 2; shot 2a-walkthrough-left; running "after leaving the walkthrough"; } # on a TV this is left to the remote, below
 
-echo "== A 60 MB download on the device"
+part "A 60 MB download on the device"
 head -c 60000000 /dev/urandom > "$work/blob"
 python3 -m http.server 8000 --directory "$work" >/dev/null 2>&1 & server=$!
 sleep 1
@@ -48,7 +54,7 @@ echo "downloaded ${size:=0} bytes"
 sleep 14; shot 2b-after-download; idle "after the download"
 
 if [[ $kind == tv ]]; then
-  echo "== Remote control only"
+  part "Remote control only"
   key 21; shot 3-left           # left: another period
   key 23; sleep 2; shot 4-ok    # OK
   key 20 20 20 20; shot 5-down
@@ -69,7 +75,7 @@ else
   adb shell settings put system user_rotation 0; sleep 2
 fi
 
-echo "== What it recorded"
+part "What it recorded"
 key 3; sleep 20
 copy() { for f in usage.db usage.db-wal; do adb exec-out run-as $pkg cat files/$f > "$work/$f"; done; }
 query() { sqlite3 "$work/usage.db" "$1" || problem "couldn't read the history"; }
@@ -105,8 +111,8 @@ if (( $(query "SELECT coalesce(sum(rx),0) FROM hour_usage WHERE network IN ('and
   (( shell >= size && shell <= size + size / 10 )) || problem "that should be close to $size"
 fi
 
-echo "== A second download"
-adb shell "printf 'GET /blob HTTP/1.0\r\n\r\n' | nc 10.0.2.2 8000 | wc -c"
+part "A second download"
+timeout 120 adb shell "printf 'GET /blob HTTP/1.0\r\n\r\n' | nc 10.0.2.2 8000 | wc -c"
 adb shell dumpsys netstats --poll >/dev/null
 end; adb shell cmd jobscheduler run -f $pkg 1; sleep 15; copy
 # Android files traffic in blocks of two hours, so what matters here is how far into one this runs.
@@ -117,7 +123,7 @@ compare "$later"
 (( later >= counted + size )) || problem "the second download is missing"
 kill $server
 
-echo "== Limit warning from the background check, with the app closed"
+part "Limit warning from the background check, with the app closed"
 adb shell pm grant $pkg android.permission.POST_NOTIFICATIONS 2>/dev/null
 end
 copy
@@ -127,7 +133,7 @@ adb shell "run-as $pkg sh -c 'cat > files/usage.db'" < "$work/usage.db"
 adb shell cmd jobscheduler run -f $pkg 1; sleep 15
 adb shell dumpsys notification --noredact | grep -E "android.(title|text)=" | grep -i limit | sort -u | grep . || problem "no limit warning"
 
-echo "== Update to $version, confirmed on Android's own screen"
+part "Update to $version, confirmed on Android's own screen"
 end
 before=$(copy; query "SELECT coalesce(sum(rx),0) FROM hour_usage")
 adb shell appops set $pkg REQUEST_INSTALL_PACKAGES allow 2>/dev/null
@@ -155,7 +161,7 @@ after=$(copy; query "SELECT coalesce(sum(rx),0) FROM hour_usage")
 echo "history before $before, after $after"
 (( after >= before && before > 0 )) || problem "history was lost"
 
-adb logcat -d > "$work/log.txt"
+timeout 60 adb logcat -d > "$work/log.txt"
 if grep -qE "ANR in $pkg|Background check failed|Process: $pkg|>>> $pkg" "$work/log.txt"; then
   problem "it crashed, stopped responding or failed in the background:%0A$(grep -A12 -E "ANR in $pkg|FATAL EXCEPTION|Background check failed|>>> $pkg" "$work/log.txt" | head -14 | tr -d '\r' | awk '{printf "%s%%0A", $0}')"
   grep -A40 -E "ANR in $pkg|FATAL EXCEPTION|Background check failed|>>> $pkg" "$work/log.txt" | head -120
