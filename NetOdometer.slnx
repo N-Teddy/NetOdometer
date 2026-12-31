@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/NetOdometer.Core/NetOdometer.Core.csproj" />
+  <Project Path="src/NetOdometer/NetOdometer.csproj" />
+  <Project Path="tests/NetOdometer.Tests/NetOdometer.Tests.csproj" />
+</Solution>
