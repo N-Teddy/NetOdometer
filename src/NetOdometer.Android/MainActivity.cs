@@ -5,6 +5,7 @@ using Android.Content.PM;
 using Android.Content.Res;
 using Android.OS;
 using Android.Runtime;
+using Android.Views;
 using Avalonia;
 using Avalonia.Android;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -122,6 +123,8 @@ public sealed class DashboardApp : SharedApp
     internal static void StyleSystemBars() => Dispatcher.UIThread.Post(() => // after Avalonia has set them to suit the theme
     {
         if (MainActivity.Current?.Window is not { DecorView: { } decor } window) return;
+        window.ClearFlags(WindowManagerFlags.TranslucentStatus | WindowManagerFlags.TranslucentNavigation); // these add grey strips
+        window.AddFlags(WindowManagerFlags.DrawsSystemBarBackgrounds);
         var light = Instance?.ActualThemeVariant == ThemeVariant.Light;
         if (AndroidX.Core.View.WindowCompat.GetInsetsController(window, decor) is { } bars) (bars.AppearanceLightStatusBars, bars.AppearanceLightNavigationBars) = (false, light);
 #pragma warning disable CA1422 // from Android 15 the bars are always see-through, and these do nothing

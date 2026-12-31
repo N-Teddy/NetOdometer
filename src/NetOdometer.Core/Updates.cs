@@ -145,6 +145,7 @@ public sealed class Updates : INotifyPropertyChanged
 
     private bool IsDue()
     {
+        if (_feed != OfficialFeed) return true; // someone is trying an update
         // A version found earlier is offered again after a restart, without waiting a day.
         if (Version.TryParse(_store.GetSetting(FoundSetting), out var found) && found > Current) return true;
         if (!long.TryParse(_store.GetSetting(CheckedSetting), CultureInfo.InvariantCulture, out var seconds)) return true;

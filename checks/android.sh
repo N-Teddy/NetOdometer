@@ -17,6 +17,14 @@ open() {
 }
 echo "Android API $(adb shell getprop ro.build.version.sdk | tr -d '\r'), $(adb shell getprop ro.product.model)"
 adb logcat -G 8M; adb logcat -c
+# Android files traffic in blocks of two hours. Start early in a block, where mistakes with unfinished ones show.
+set_clock() { # false on images that don't allow it
+  adb root >/dev/null; sleep 4; adb wait-for-device
+  [[ $(adb shell id -u | tr -d '\r') == 0 ]] || return 1
+  adb shell settings put global auto_time 0; adb shell "date $1" >/dev/null; adb shell am broadcast -a android.intent.action.TIME_SET >/dev/null; adb shell date
+  adb unroot >/dev/null; sleep 4; adb wait-for-device
+}
+clock=; set_clock 010114052027 && clock=yes
 adb install -r "$apk" || { echo "FAILED: install"; exit 1; }
 if [[ $kind == tv ]]; then adb shell dumpsys package $pkg | grep -q LEANBACK_LAUNCHER || problem "the TV home screen would not list it"; fi
 
@@ -34,7 +42,6 @@ python3 -m http.server 8000 --directory "$work" >/dev/null 2>&1 & server=$!
 sleep 1
 # 10.0.2.2 is this computer, as the emulator sees it.
 size=$(timeout 120 adb shell "printf 'GET /blob HTTP/1.0\r\n\r\n' | nc 10.0.2.2 8000 | wc -c" | tr -dc 0-9)
-kill $server
 echo "downloaded ${size:=0} bytes"
 (( size >= 60000000 )) || problem "the download didn't work, so the figures below prove nothing"
 sleep 14; shot 2b-after-download
@@ -47,8 +54,15 @@ if [[ $kind == tv ]]; then
   key 23; sleep 2; shot 6-chosen
   key 4; sleep 1; running "after Back"; shot 7-back
 else
-  adb shell input swipe 500 1300 500 700 700; sleep 2; shot 3-scrolled-from-chart
-  adb shell input swipe 500 1500 500 300 700; sleep 2; shot 3-scrolled-further
+  # The emulator's own touch input. "adb shell input" poses as a mouse on older versions, and a mouse doesn't scroll by dragging.
+  drag() {
+    local y
+    adb emu event mouse 500 "$1" 0 1 >/dev/null
+    for y in $(seq "$1" -40 "$2"); do adb emu event mouse 500 "$y" 0 1 >/dev/null; done
+    adb emu event mouse 500 "$2" 0 0 >/dev/null
+  }
+  drag 1300 700; sleep 2; shot 3-scrolled-from-chart
+  drag 1500 300; sleep 2; shot 3-scrolled-further
   adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 4
   running "after turning the screen"; shot 4-turned
   adb shell settings put system user_rotation 0; sleep 2
@@ -71,6 +85,13 @@ adb shell cmd jobscheduler run -f $pkg 1; sleep 15
 copy
 query "SELECT n.name, sum(rx), sum(tx) FROM hour_usage h JOIN network n ON n.key=h.network GROUP BY 1; SELECT 'app', app, sum(rx) FROM app_usage GROUP BY 2 ORDER BY 3 DESC LIMIT 6;"
 counted=$(query "SELECT coalesce(sum(rx),0) FROM hour_usage")
+received() { adb shell cat /proc/net/dev | tr -d '\r' | awk '$1 != "lo:" && NR > 2 {sum += $2} END {printf "%d", sum}'; }
+compare() { # what the app recorded, against what went through the device's adapters since it started
+  local real; real=$(received)
+  echo "recorded $1 bytes, the adapters received $real"
+  (( $1 <= real + real / 50 )) || problem "recorded more than was received"
+}
+compare "$counted"
 if (( counted < size )); then
   problem "counted $counted of $size bytes"
   echo "What Android itself counted:"
@@ -82,6 +103,19 @@ if [[ $(query "SELECT count(*) FROM hour_usage WHERE network IN ('android:wifi',
   echo "the app that downloaded is down for $shell bytes"
   (( shell >= size && shell <= size + size / 10 )) || problem "that should be close to $size"
 fi
+
+if [[ $clock ]]; then
+  echo "== The next hour, in the same block"
+  set_clock 010115032027
+  adb shell "printf 'GET /blob HTTP/1.0\r\n\r\n' | nc 10.0.2.2 8000 | wc -c"
+  adb shell dumpsys netstats --poll >/dev/null
+  end; adb shell cmd jobscheduler run -f $pkg 1; sleep 15; copy
+  query "SELECT datetime(hour_utc,'unixepoch'), network, rx FROM hour_usage ORDER BY 1"
+  later=$(query "SELECT coalesce(sum(rx),0) FROM hour_usage")
+  compare "$later"
+  (( later >= counted + size )) || problem "the second download is missing"
+fi
+kill $server
 
 echo "== Limit warning from the background check, with the app closed"
 adb shell pm grant $pkg android.permission.POST_NOTIFICATIONS 2>/dev/null
@@ -100,7 +134,7 @@ adb shell appops set $pkg REQUEST_INSTALL_PACKAGES allow 2>/dev/null
 adb shell settings put secure install_non_market_apps 1 # the same switch on Android 7
 bash checks/serve-update.sh "$newer" "$version" http://10.0.2.2:8000 >/dev/null 2>&1 & server=$!
 sleep 1
-adb shell am start -W -n $pkg/.MainActivity --ez update-now true >/dev/null
+adb shell am start -W -f 0x10008000 -n $pkg/.MainActivity --ez update-now true >/dev/null
 sleep 5; shot 8-update-offered
 for _ in $(seq 12); do
   sleep 4
