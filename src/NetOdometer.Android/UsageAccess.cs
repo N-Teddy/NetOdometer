@@ -10,10 +10,9 @@ internal static class UsageAccess
     public static bool IsAllowed(Context context)
     {
         var ops = (AppOpsManager)context.GetSystemService(Context.AppOpsService)!;
-        var (uid, package) = (context.ApplicationInfo!.Uid, context.PackageName!);
-        var mode = OperatingSystem.IsAndroidVersionAtLeast(29)
-            ? ops.UnsafeCheckOpNoThrow(AppOpsManager.OpstrGetUsageStats!, uid, package)
-            : ops.CheckOpNoThrow(AppOpsManager.OpstrGetUsageStats!, uid, package);
+#pragma warning disable CA1422 // marked obsolete from Android 10 to 15, but it works on every version and is the advised call again
+        var mode = ops.CheckOpNoThrow(AppOpsManager.OpstrGetUsageStats!, context.ApplicationInfo!.Uid, context.PackageName!);
+#pragma warning restore CA1422
         return mode == AppOpsManagerMode.Allowed;
     }
 
