@@ -1,7 +1,7 @@
 name: Build
 on:
   push:
-    branches: ['**', '!ci-output']
+    branches: ['**']
     tags: ['v*']
   pull_request:
 permissions:
@@ -174,20 +174,3 @@ jobs:
           [[ $GITHUB_REF_NAME == "v$version" ]] || { echo "::error::The tag is $GITHUB_REF_NAME but the app is $version."; exit 1; }
           [[ "${{ needs.android.outputs.key }}" == permanent ]] || { echo "::error::Add the ANDROID_KEY and ANDROID_KEY_PASSWORD secrets first, or this Android version could never be updated."; exit 1; }
           gh release create "$GITHUB_REF_NAME" downloads/* --title "NetOdometer $version" --generate-notes
-
-  # TEMPORARY while this branch is being built: puts pictures and logs where they can be read without signing in.
-  report:
-    if: always() && github.ref == 'refs/heads/cross-platform'
-    needs: [desktop, android, android-devices]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - run: git worktree add --orphan -b ci-output ../report
-      - uses: actions/download-artifact@v4
-        with: { pattern: checks-*, path: downloaded }
-      - run: |
-          cp -r downloaded/. ../report/ && cd ../report
-          git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add . && git commit -qm "Checks for ${{ github.sha }}" && git push -f origin ci-output
