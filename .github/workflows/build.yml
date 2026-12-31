@@ -81,7 +81,7 @@ jobs:
           cp artifacts/apk/*-Signed.apk "artifacts/downloads/NetOdometer-$version-android.apk"
       - name: Build for the emulators
         run: |
-          dotnet publish src/NetOdometer.Android -c Release '-p:RuntimeIdentifiers="android-x64;android-x86"' -o artifacts/apk-emulator 2>&1 | tee out/build-emulator.txt
+          dotnet publish src/NetOdometer.Android -c Release -p:ForEmulators=true -o artifacts/apk-emulator 2>&1 | tee out/build-emulator.txt
           cp artifacts/apk-emulator/*-Signed.apk artifacts/emulator/app.apk
       - uses: actions/upload-artifact@v4
         if: always()
