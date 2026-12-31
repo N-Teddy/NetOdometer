@@ -20,8 +20,8 @@ Downloads for every system are on the [releases page](https://github.com/N-Teddy
 
 | | Windows 10 and 11 | Android 7 and later, Android TV, Google TV, Fire TV | Linux | macOS 14 and later |
 |---|---|---|---|---|
-| Usage from before you installed it | About two months | As far back as Android keeps it, usually a few weeks to three months | No | No |
-| Usage per app | Yes | Yes | No | No |
+| Usage from before you installed it | About two months | As far back as Android keeps it, usually a few weeks to three months. Wired: no | No | No |
+| Usage per app | Yes | Yes, on Wi-Fi and mobile data | No | No |
 | Networks | Each Wi-Fi network by name, wired, mobile | Wi-Fi, mobile data, wired | Each Wi-Fi network by name, wired | Wi-Fi, wired |
 | Counts while it is closed | Yes | Yes | Until the computer restarts | Until the computer restarts |
 

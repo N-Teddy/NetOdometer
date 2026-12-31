@@ -3,6 +3,8 @@
              x:Class="NetOdometer.Shared.DashboardView" x:DataType="core:MainViewModel"
              FontFamily="{StaticResource AppFont}" FontSize="15" Foreground="{DynamicResource Ink}" Background="{StaticResource Panel}">
     <DockPanel Background="{DynamicResource Page}">
+        <!-- Behind the clock and battery on phones -->
+        <Border Name="StatusStrip" DockPanel.Dock="Top" Background="{StaticResource Panel}" />
         <!-- The panel stays put in a window; on phones and TVs it scrolls with the page. -->
         <ContentControl Name="FixedPanel" DockPanel.Dock="Top" HorizontalContentAlignment="Stretch">
             <Border Name="InstrumentPanel" Background="{StaticResource Panel}" Padding="28,16,28,26">

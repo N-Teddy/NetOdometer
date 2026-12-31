@@ -11,6 +11,7 @@
     <!-- Phones and TV boxes, or the emulators that the checks run on. -->
     <RuntimeIdentifiers>android-arm64;android-arm</RuntimeIdentifiers>
     <RuntimeIdentifiers Condition="'$(ForEmulators)' == 'true'">android-x64;android-x86</RuntimeIdentifiers>
+    <DefineConstants Condition="'$(ForEmulators)' == 'true'">$(DefineConstants);EMULATOR</DefineConstants>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>

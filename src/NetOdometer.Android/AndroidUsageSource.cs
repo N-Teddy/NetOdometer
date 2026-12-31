@@ -17,7 +17,7 @@ internal sealed class AndroidUsageSource : IUsageSource
     public static readonly Network Mobile = new("android:mobile", "Mobile data", NetworkKind.Mobile);
     public static readonly Network Wired = new("android:ethernet", "Ethernet", NetworkKind.Ethernet);
 
-    private const int RemovedApps = -4, Tethering = -5, SystemUid = 1000;
+    private const int RemovedApps = -4, Tethering = -5, FirstAppUid = 10_000, UidsPerUser = 100_000;
 
     private readonly Context _context;
     private readonly NetworkStatsManager _stats;
@@ -33,7 +33,7 @@ internal sealed class AndroidUsageSource : IUsageSource
     public event Action? NetworksChanged { add => _counter.NetworksChanged += value; remove => _counter.NetworksChanged -= value; }
     public TimeSpan MaxHistory => TimeSpan.FromDays(85);
     public string ProgramWord => "apps";
-    public string? ProgramsNote => UsageAccess.IsAllowed(_context) ? null : "Allow usage access to see which apps used the data.";
+    public string? ProgramsNote => UsageAccess.IsAllowed(_context) ? "Android records apps for Wi-Fi and mobile data only." : "Allow usage access to see which apps used the data.";
 
     public Task PrepareAsync() => _counter.PrepareAsync();
     public CounterReading ReadCounters() => _counter.ReadCounters();
@@ -102,8 +102,8 @@ internal sealed class AndroidUsageSource : IUsageSource
     {
         RemovedApps => AndroidAppCatalog.Removed,
         Tethering => AndroidAppCatalog.Tethering,
-        <= SystemUid => "System",
-        _ => _context.PackageManager!.GetPackagesForUid(uid)?.Order(StringComparer.Ordinal).FirstOrDefault() ?? AndroidAppCatalog.Removed,
+        _ => _context.PackageManager!.GetPackagesForUid(uid)?.Order(StringComparer.Ordinal).FirstOrDefault()
+            ?? (uid % UidsPerUser < FirstAppUid ? "System" : AndroidAppCatalog.Removed),
     };
 
     private static long Millis(DateTime utc) => new DateTimeOffset(utc, TimeSpan.Zero).ToUnixTimeMilliseconds();

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Platform;
 using Avalonia.Input;
 using Avalonia.Input.TextInput;
 using Avalonia.Interactivity;
@@ -14,12 +15,13 @@ namespace NetOdometer.Shared;
 /// <summary>The whole dashboard, for desktop windows, phones and TVs.</summary>
 public partial class DashboardView : UserControl
 {
-    private const double NarrowBelow = 720;
+    private const double NarrowBelow = 720, ShortBelow = 560;
 
     private readonly MainViewModel _model;
     private readonly PlatformServices _platform;
     private AccessRequest? _access;
-    private bool? _narrow;
+    private (bool Narrow, bool Scrolls, Thickness Edges)? _layout;
+    private Thickness _edges;
     private Flyout? _flyout;
 
     public DashboardView() : this(new MainViewModel(new DemoUsageSource(TimeProvider.System), new UsageStore(":memory:"), TimeProvider.System), new PlatformServices()) { }
@@ -37,7 +39,7 @@ public partial class DashboardView : UserControl
         };
         ShowKind();
         ShowLimitLevel();
-        ApplyLayout(false);
+        ApplyLayout(false, false);
         RefreshAccess();
         if (platform.IsTv)
         {
@@ -77,13 +79,31 @@ public partial class DashboardView : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        if (TopLevel.GetTopLevel(this) is { } top) top.BackRequested += OnBackRequested;
+        if (TopLevel.GetTopLevel(this) is not { } top) return;
+        top.BackRequested += OnBackRequested;
+        if (top.InsetsManager is not { } insets) return;
+        // Phones: draw behind the system bars, and keep the content clear of them and of the camera.
+        TopLevel.SetAutoSafeAreaPadding(this, false);
+        insets.DisplayEdgeToEdgePreference = true;
+        insets.SafeAreaChanged += OnSafeAreaChanged;
+        _edges = insets.SafeAreaPadding;
+        ApplyLayout(Bounds.Size);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        if (TopLevel.GetTopLevel(this) is { } top) top.BackRequested -= OnBackRequested;
+        if (TopLevel.GetTopLevel(this) is { } top)
+        {
+            top.BackRequested -= OnBackRequested;
+            if (top.InsetsManager is { } insets) insets.SafeAreaChanged -= OnSafeAreaChanged;
+        }
         base.OnDetachedFromVisualTree(e);
+    }
+
+    private void OnSafeAreaChanged(object? sender, SafeAreaChangedArgs e)
+    {
+        _edges = e.SafeAreaPadding;
+        ApplyLayout(Bounds.Size);
     }
 
     private void OnBackRequested(object? sender, RoutedEventArgs e) => e.Handled |= GoBack();
@@ -91,22 +111,29 @@ public partial class DashboardView : UserControl
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
-        ApplyLayout(e.NewSize.Width < NarrowBelow && !_platform.IsTv);
+        ApplyLayout(e.NewSize);
     }
 
-    private void ApplyLayout(bool narrow)
+    private void ApplyLayout(Size size)
     {
-        if (narrow == _narrow) return;
-        _narrow = narrow;
-        var scrolls = narrow || _platform.IsTv;
+        var narrow = size.Width - _edges.Left - _edges.Right < NarrowBelow && !_platform.IsTv;
+        // On a phone turned sideways a fixed panel would leave no room for the rest.
+        ApplyLayout(narrow, narrow || _platform.IsTv || size.Height < ShortBelow);
+    }
+
+    private void ApplyLayout(bool narrow, bool scrolls)
+    {
+        if (_layout == (narrow, scrolls, _edges)) return;
+        _layout = (narrow, scrolls, _edges);
         var (from, to) = scrolls ? (FixedPanel, ScrollingPanel) : (ScrollingPanel, FixedPanel);
         from.Content = null;
         to.Content = InstrumentPanel;
 
         // TVs may cut off the edges of the picture, so keep well clear of them.
         var side = narrow ? 18 : _platform.IsTv ? 48 : 28;
-        InstrumentPanel.Padding = new(side, _platform.IsTv ? 27 : 14, side, narrow ? 20 : 26);
-        PageContent.Margin = new(side, 20, side, _platform.IsTv ? 40 : 28);
+        StatusStrip.Height = _edges.Top;
+        InstrumentPanel.Padding = new(side + _edges.Left, _platform.IsTv ? 27 : 14, side + _edges.Right, narrow ? 20 : 26);
+        PageContent.Margin = new(side + _edges.Left, 20, side + _edges.Right, (_platform.IsTv ? 40 : 28) + _edges.Bottom);
 
         Grid.SetRow(Tabs, narrow ? 1 : 0);
         Grid.SetColumn(Tabs, narrow ? 0 : 1);

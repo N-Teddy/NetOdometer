@@ -9,12 +9,17 @@ using Avalonia;
 using Avalonia.Android;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using NetOdometer.Core;
 using NetOdometer.Shared;
 
 namespace NetOdometer.Droid;
 
+#if EMULATOR // lets the checks read the history file
+[Application(Debuggable = true)]
+#else
 [Application]
+#endif
 public class AndroidApp : AvaloniaAndroidApplication<DashboardApp>
 {
     protected AndroidApp(nint handle, JniHandleOwnership transfer) : base(handle, transfer) { }
@@ -82,7 +87,11 @@ public sealed class DashboardApp : SharedApp
             _ = _model.StartAsync();
             _model.SetVisible(true);
         }
-        return _view = new(_model, platform);
+        _view = new(_model, platform);
+        // Avalonia picks these to suit the theme, so put them right after it has.
+        _view.Loaded += (_, _) => Dispatcher.UIThread.Post(LightStatusIcons, DispatcherPriority.Background);
+        _view.ActualThemeVariantChanged += (_, _) => Dispatcher.UIThread.Post(LightStatusIcons, DispatcherPriority.Background);
+        return _view;
     }
 
     internal void OnShown()
@@ -94,6 +103,13 @@ public sealed class DashboardApp : SharedApp
         // Access was just switched on, so Android's whole history is readable now.
         if (access && !_hadAccess) _ = _model.ReimportAsync();
         _hadAccess = access;
+    }
+
+    /// <summary>The top of the dashboard is dark in both themes, so the clock and battery must be light.</summary>
+    private static void LightStatusIcons()
+    {
+        if (MainActivity.Current?.Window is { DecorView: { } decor } window && AndroidX.Core.View.WindowCompat.GetInsetsController(window, decor) is { } bars)
+            bars.AppearanceLightStatusBars = false;
     }
 
     internal void OnHidden() => _model?.SetVisible(false);

@@ -26,13 +26,18 @@ open; sleep 15; running "after the first start"; shot 1-first-start
 echo "== Usage access allowed while the app is in the background"
 key 3
 adb shell appops set $pkg GET_USAGE_STATS allow
-size=0
-if adb shell 'command -v curl' | grep -q curl; then
-  size=$(adb shell "curl -sSL -o /dev/null -w '%{size_download}' https://github.com/dotnet/runtime/archive/refs/tags/v9.0.0.tar.gz" | tr -d '\r'); size=${size%%.*}
-fi
-[[ $size =~ ^[0-9]+$ ]] || { echo "download on the device failed: $size"; size=0; }
-echo "downloaded $size bytes"
-sleep 3; open; sleep 12; running "after access was allowed"; shot 2-with-access
+sleep 2; open; sleep 14; running "after access was allowed"; shot 2-with-access
+
+echo "== A 60 MB download on the device"
+head -c 60000000 /dev/urandom > "$work/blob"
+python3 -m http.server 8000 --directory "$work" >/dev/null 2>&1 & server=$!
+sleep 1
+# 10.0.2.2 is this computer, as the emulator sees it.
+size=$(timeout 120 adb shell "printf 'GET /blob HTTP/1.0\r\n\r\n' | nc 10.0.2.2 8000 | wc -c" | tr -dc 0-9)
+kill $server
+echo "downloaded ${size:=0} bytes"
+(( size >= 60000000 )) || problem "the download didn't work, so the figures below prove nothing"
+sleep 14; shot 2b-after-download
 
 if [[ $kind == tv ]]; then
   echo "== Remote control only"
@@ -49,33 +54,32 @@ else
 fi
 
 echo "== What it recorded"
-key 3; sleep 2
-adb root; sleep 4; adb wait-for-device
-if [[ $(adb shell id -u | tr -d '\r') == 0 ]]; then
-  files=/data/data/$pkg/files
-  adb shell am force-stop $pkg
-  for f in $(adb shell ls $files | tr -d '\r' | grep '^usage.db'); do adb pull "$files/$f" "$work/$f" >/dev/null; done
-  query() { sqlite3 "$work/usage.db" "$1"; }
-  query "SELECT n.name, sum(received), sum(sent) FROM hour_usage h JOIN network n ON n.key=h.network GROUP BY 1; SELECT 'app', app, sum(received) FROM app_usage GROUP BY 2 ORDER BY 3 DESC LIMIT 6;"
-  counted=$(query "SELECT coalesce(sum(received),0) FROM hour_usage")
-  apps=$(query "SELECT coalesce(sum(received),0) FROM app_usage")
-  (( counted >= size )) || problem "counted $counted of $size bytes"
-  (( apps >= size )) || problem "apps add up to $apps of $size bytes"
-
-  if (( size > 0 )); then
-    echo "== Limit warning from the hourly background check, with the app closed"
-    adb shell pm grant $pkg android.permission.POST_NOTIFICATIONS
-    owner=$(adb shell stat -c %u:%g $files | tr -d '\r')
-    query "UPDATE network SET monthly_limit=1000000; PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;" >/dev/null
-    adb shell rm -f /data/data/$pkg/files/usage.db-wal /data/data/$pkg/files/usage.db-shm
-    adb push "$work/usage.db" $files/usage.db >/dev/null; adb shell chown "$owner" $files/usage.db; adb shell restorecon -R $files
-    adb shell cmd package unstop $pkg 2>/dev/null || true
-    adb shell cmd jobscheduler run -f $pkg 1; sleep 15
-    adb shell dumpsys notification --noredact | grep -E "android.(title|text)=" | grep -i limit | sort -u | grep . || problem "no limit warning"
-  fi
-else
-  echo "SKIPPED: this image doesn't let checks read the app's files"
+key 3; sleep 20
+copy() { for f in usage.db usage.db-wal; do adb exec-out run-as $pkg cat files/$f > "$work/$f"; done; }
+query() { sqlite3 "$work/usage.db" "$1" || problem "couldn't read the history"; }
+adb shell am kill $pkg; sleep 2 # as Android does when it needs the memory
+adb shell pidof $pkg | grep -q '[0-9]' && echo "still in memory"
+adb shell cmd jobscheduler run -f $pkg 1; sleep 15
+copy
+query "SELECT n.name, sum(rx), sum(tx) FROM hour_usage h JOIN network n ON n.key=h.network GROUP BY 1; SELECT 'app', app, sum(rx) FROM app_usage GROUP BY 2 ORDER BY 3 DESC LIMIT 6;"
+counted=$(query "SELECT coalesce(sum(rx),0) FROM hour_usage")
+(( counted >= size )) || problem "counted $counted of $size bytes"
+if [[ $(query "SELECT count(*) FROM hour_usage WHERE network IN ('android:wifi','android:mobile')") != 0 ]]; then
+  # The download ran as Android's own shell, which does next to nothing else.
+  shell=$(query "SELECT coalesce(sum(rx),0) FROM app_usage WHERE app='com.android.shell'")
+  echo "the app that downloaded is down for $shell bytes"
+  (( shell >= size && shell <= size + size / 10 )) || problem "that should be close to $size"
 fi
+
+echo "== Limit warning from the background check, with the app closed"
+adb shell pm grant $pkg android.permission.POST_NOTIFICATIONS 2>/dev/null
+adb shell am kill $pkg; sleep 2
+copy
+query "UPDATE network SET monthly_limit=1000000; PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;" >/dev/null
+adb shell "run-as $pkg rm -f files/usage.db-wal files/usage.db-shm"
+adb shell "run-as $pkg sh -c 'cat > files/usage.db'" < "$work/usage.db"
+adb shell cmd jobscheduler run -f $pkg 1; sleep 15
+adb shell dumpsys notification --noredact | grep -E "android.(title|text)=" | grep -i limit | sort -u | grep . || problem "no limit warning"
 
 adb logcat -d > "$work/log.txt"
 if grep -qE "ANR in $pkg|Background check failed|Process: $pkg|>>> $pkg" "$work/log.txt"; then

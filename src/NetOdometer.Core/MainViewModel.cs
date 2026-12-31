@@ -21,6 +21,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
 {
     public const int SpeedSamples = 60;
     private const int ProgramsShownAtFirst = 8;
+    private const long CatchUpBytes = 5_000_000;
+    private static readonly TimeSpan CatchUpAfter = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan SyncWhenVisible = TimeSpan.FromSeconds(60), SyncInTray = TimeSpan.FromMinutes(5);
 
     private readonly IUsageSource _source;
@@ -32,6 +34,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private readonly SpeedMeter _meter = new();
     private readonly SemaphoreSlim _syncGate = new(1, 1);
     private readonly UiTimer _speedTimer, _syncTimer;
+    private TimeSpan _lastSync;
     private readonly Stopwatch _elapsed = Stopwatch.StartNew();
     private readonly List<(double, double)> _samples = [];
 
@@ -178,6 +181,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             var before = _sinceSync;
+            _lastSync = _elapsed.Elapsed;
             await Task.Run(() => _sync.RunAsync());
             _sinceSync = new(_sinceSync.Received - before.Received, _sinceSync.Sent - before.Sent);
             _imported = true;
@@ -322,6 +326,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             Samples = _samples.ToArray();
             (DownSpeed, UpSpeed) = (ByteText.Speed(down), ByteText.Speed(up));
             if (!_newView) ShowTotal(allowDrop: false); // otherwise the stored figure still belongs to the old view
+            // The drums run ahead of the bars and lists until the next sync. Don't let the gap become plain to see.
+            if (_sinceSync.Total > Math.Max(CatchUpBytes, _stored.Total / 50) && _elapsed.Elapsed - _lastSync > CatchUpAfter) _ = SyncAsync();
         }
         catch (Exception)
         {
