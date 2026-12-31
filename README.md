@@ -12,7 +12,7 @@ An odometer for your internet connection. NetOdometer shows how much data the de
 - **Shows live speed**, and the drums turn as data flows.
 - **Warns you** at 80% and 100% of a monthly limit you set for a network.
 
-Nothing leaves your device, and it needs no administrator rights. The Android app doesn't even ask for internet access.
+Your usage figures never leave your device, and it needs no administrator rights. The app uses the internet for one thing: asking GitHub about once a day whether there is a new version. You can turn that off in Settings.
 
 ## Get it
 
@@ -42,7 +42,11 @@ On Android 13 and later the switch can be greyed out for apps from outside the P
 
 ### Android TV, Google TV or Fire TV
 
-Copy the `.apk` to the TV with a USB stick or an app such as Downloader or Send Files to TV, and open it there. Then turn on usage access as above. Everything works with the remote.
+1. Install the **Downloader** app from the TV's app store, and allow it to install apps. On a Fire TV that is under Settings, My Fire TV or Device & Software, Developer Options, Install unknown apps. If Developer Options is missing, open About and press the TV's name seven times.
+2. In Downloader, enter the address of the `.apk` from the releases page, and install it. A file manager app can also open it from a USB stick.
+3. Turn on usage access as above.
+
+Everything works with the remote. Newer Fire TV sticks with Amazon's Vega system can't install Android apps, so NetOdometer can't run on those.
 
 Some TVs have no usage access screen. With a computer that has [adb](https://developer.android.com/tools/adb), run this once:
 
@@ -62,6 +66,10 @@ It is then in your applications menu. Use the `linux-arm64` download on a Raspbe
 ### macOS
 
 Unzip the download (`arm64` for Apple silicon, `x64` for Intel) and move NetOdometer to Applications. It isn't signed with a paid Apple certificate, so macOS blocks it the first time: open System Settings, Privacy & Security, and choose **Open Anyway**.
+
+## Update it
+
+When there is a new version, NetOdometer shows a card with an **Update** button. Nothing is downloaded until you press it, each download is checked against the fingerprint GitHub publishes, and your history stays. Android asks you to confirm, and the first time also to let NetOdometer install apps. On a Mac the button opens the download page, and you replace the app yourself.
 
 ## What the figures mean
 
@@ -91,9 +99,12 @@ dotnet run --project src/NetOdometer -- --demo           # the Windows app
 | `src/NetOdometer.Shared` | The dashboard for the other systems (Avalonia) |
 | `src/NetOdometer.Desktop` | The Linux and macOS app |
 | `src/NetOdometer.Android` | The Android and Android TV app |
+| `packaging` | Scripts that make the Linux and macOS downloads and the Android signing key |
 | `checks` | Scripts that use the finished apps on real systems, run by GitHub Actions |
 
 History is stored in `usage.db`: in `%LOCALAPPDATA%\NetOdometer` on Windows, `~/.local/share/NetOdometer` on Linux and `~/Library/Application Support/NetOdometer` on macOS. Delete it while the app is closed to start over.
+
+To release a version, set it in `Directory.Build.props` and push a tag such as `v1.2.0`. GitHub Actions builds, checks and publishes every download. The Android app has to be signed with the same key each time: `packaging/android-key.sh` makes one, and the repository secrets `ANDROID_KEY` (the base64 text) and `ANDROID_KEY_PASSWORD` hold it.
 
 ## Licence
 

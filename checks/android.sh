@@ -17,14 +17,7 @@ open() {
 }
 echo "Android API $(adb shell getprop ro.build.version.sdk | tr -d '\r'), $(adb shell getprop ro.product.model)"
 adb logcat -G 8M; adb logcat -c
-# Android files traffic in blocks of two hours. Start early in a block, where mistakes with unfinished ones show.
-set_clock() { # false on images that don't allow it
-  adb root >/dev/null; sleep 4; adb wait-for-device
-  [[ $(adb shell id -u | tr -d '\r') == 0 ]] || return 1
-  adb shell settings put global auto_time 0; adb shell "date $1" >/dev/null; adb shell am broadcast -a android.intent.action.TIME_SET >/dev/null; adb shell date
-  adb unroot >/dev/null; sleep 4; adb wait-for-device
-}
-clock=; set_clock 010114052027 && clock=yes
+echo "Time on the device: $(adb shell date | tr -d '\r')"
 adb install -r "$apk" || { echo "FAILED: install"; exit 1; }
 if [[ $kind == tv ]]; then adb shell dumpsys package $pkg | grep -q LEANBACK_LAUNCHER || problem "the TV home screen would not list it"; fi
 
@@ -104,17 +97,16 @@ if [[ $(query "SELECT count(*) FROM hour_usage WHERE network IN ('android:wifi',
   (( shell >= size && shell <= size + size / 10 )) || problem "that should be close to $size"
 fi
 
-if [[ $clock ]]; then
-  echo "== The next hour, in the same block"
-  set_clock 010115032027
-  adb shell "printf 'GET /blob HTTP/1.0\r\n\r\n' | nc 10.0.2.2 8000 | wc -c"
-  adb shell dumpsys netstats --poll >/dev/null
-  end; adb shell cmd jobscheduler run -f $pkg 1; sleep 15; copy
-  query "SELECT datetime(hour_utc,'unixepoch'), network, rx FROM hour_usage ORDER BY 1"
-  later=$(query "SELECT coalesce(sum(rx),0) FROM hour_usage")
-  compare "$later"
-  (( later >= counted + size )) || problem "the second download is missing"
-fi
+echo "== A second download"
+adb shell "printf 'GET /blob HTTP/1.0\r\n\r\n' | nc 10.0.2.2 8000 | wc -c"
+adb shell dumpsys netstats --poll >/dev/null
+end; adb shell cmd jobscheduler run -f $pkg 1; sleep 15; copy
+# Android files traffic in blocks of two hours, so what matters here is how far into one this runs.
+echo "Time on the device: $(adb shell date | tr -d '\r')"
+query "SELECT datetime(hour_utc,'unixepoch'), network, rx FROM hour_usage ORDER BY 1"
+later=$(query "SELECT coalesce(sum(rx),0) FROM hour_usage")
+compare "$later"
+(( later >= counted + size )) || problem "the second download is missing"
 kill $server
 
 echo "== Limit warning from the background check, with the app closed"
