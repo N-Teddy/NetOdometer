@@ -1,0 +1,173 @@
+/* NetOdometer mockups: the dashboard on Android TV, Google TV and Fire TV, drawn at 1280 by 720.
+   Throwaway, not app code. The shared pieces are in ../app/styles.css.
+
+   Read from the sofa and worked with five buttons, so: larger type, everything on one screen
+   with nothing to scroll, and a focus ring that can be followed from across the room.
+
+   Room comes from three choices. The outer 5% of the picture stays empty, as Android asks,
+   because TVs cut off their edges: 64 at the sides, 36 above and below. The limit sits under
+   the list of networks, where there was spare height, so the panel and the chart never change
+   size. And the three busiest apps are plain text in a row, not boxes. */
+
+.form-tv { font-size: 21px; }
+.form-tv:focus-visible { outline: none; }
+.form-tv :focus-visible, .form-tv .is-focus { outline: 4px solid var(--ring); outline-offset: 3px; }
+
+/* ---------- The panel ---------- */
+
+.form-tv .cluster { flex: none; padding: 36px 64px 30px; }
+.form-tv .tv-top { display: flex; align-items: center; gap: 28px; height: 48px; }
+.form-tv .tv-brand { flex: none; width: 44px; height: 44px; }
+.form-tv .tv-brand svg { display: block; width: 100%; height: 100%; }
+.form-tv .tv-period { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; }
+.form-tv .tabs { padding: 4px; border-radius: 13px; }
+.form-tv .tabs button { height: 40px; padding: 0 20px; border-radius: 9px; }
+.form-tv .step { width: 46px; height: 46px; border-radius: 10px; }
+.form-tv .step .ic { width: 26px; height: 26px; }
+.form-tv .when { min-width: 236px; font-size: 24px; }
+.form-tv .back { height: 42px; margin: 0; padding: 0 18px 0 14px; font-size: 19px; }
+
+.form-tv .cl-gauges { display: flex; align-items: flex-start; gap: 72px; margin-top: 24px; }
+.form-tv .total { flex: none; }
+.form-tv .odo { --dh: 100px; }
+.form-tv .caption { margin-top: 14px; font-size: 23px; }
+
+.form-tv .sp-figs { gap: 28px; }
+.form-tv .sp-figs b { min-width: 132px; margin-left: 10px; font-size: 28px; }
+.form-tv .sw { width: 13px; height: 13px; margin-right: 9px; border-radius: 3px; }
+.form-tv .pulse { width: 9px; height: 9px; }
+.form-tv .trace { height: 60px; }
+.form-tv .sp-plot { margin-top: 10px; }
+.form-tv .sp-top, .form-tv .sp-axis { font-size: 16px; }
+
+/* ---------- Under the panel: networks on the left, the chart and the apps on the right ---------- */
+
+.form-tv .tv-body { flex: 1; min-height: 0; display: flex; gap: 56px; padding: 30px 64px 38px; }
+.form-tv .tv-side { flex: none; display: flex; flex-direction: column; width: 300px; }
+/* The first row, All networks, already says what this list is */
+.form-tv .tv-side h2, .form-tv .sec-apps .sec-head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.form-tv .tv-side .nets { display: grid; gap: 8px; }
+.form-tv .net { grid-template-columns: 26px minmax(0, 1fr) auto; gap: 5px 14px; padding: 13px 16px; border-radius: 12px; }
+.form-tv .net .ic { width: 26px; height: 26px; }
+.form-tv .net .pair { display: none; }
+.form-tv .net-limit { font-size: 17px; }
+.form-tv .net-limit i { width: 9px; height: 9px; }
+/* The chosen network says where its limit stands just below, at full size */
+.form-tv .net.is-on .net-limit { display: none; }
+/* On the light page the chosen network is the panel's teal, with the panel's own colours inside */
+.form-tv[data-theme="light"] .tv-side .net.is-on {
+  --ink: var(--ivory);
+  --muted: var(--panel-muted);
+  --line: var(--panel-line);
+  background: var(--panel);
+  color: var(--ivory);
+}
+
+.form-tv .tv-side .limit { margin-top: 28px; padding: 0 4px; }
+.form-tv .tv-side .limit-none { flex-direction: column; align-items: flex-start; gap: 12px; }
+.form-tv .tv-side .limit-line { flex-direction: column; align-items: flex-start; gap: 14px; margin-top: 10px; }
+.form-tv .btn-line { height: 44px; padding: 0 18px; border-radius: 10px; font-size: 19px; }
+.form-tv .hint { font-size: 18px; }
+.form-tv .g-track { height: 12px; }
+.form-tv .g-scale { height: 22px; font-size: 16px; }
+/* In this narrow column the two bells would touch. The line below already names the limit. */
+.form-tv .tv-side .g-end b { display: none; }
+
+.form-tv .tv-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.form-tv .sec-chart { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.form-tv .sec-head { min-height: 36px; gap: 24px; }
+.form-tv .sec-head h2 { font-size: 24px; }
+.form-tv .legend, .form-tv .readout { gap: 20px; font-size: 18px; }
+.form-tv .chart { --labels: 30px; flex: 1; min-height: 0; height: auto; margin-top: 12px; }
+.form-tv .c-y { width: 70px; }
+.form-tv .c-y span, .form-tv .lab, .form-tv .ref span { font-size: 16px; }
+.form-tv .col { border-radius: 6px; }
+.form-tv .col:focus-visible, .form-tv .col.is-focus { outline-width: 3px; outline-offset: 0; background: var(--hover); }
+.form-tv .note { font-size: 17px; }
+.form-tv .banner { flex: none; gap: 28px; margin: 24px 0 0; padding: 14px 18px 14px 22px; font-size: 18px; }
+
+/* A new version: a card over the screen, then a line in Settings and a dot on its button */
+.form-tv .pop-update { width: 720px; }
+.form-tv .upd-say { margin-top: 14px; color: var(--muted); font-size: 21px; }
+.form-tv .pop-update .upd-bar { width: 100%; height: 8px; margin-top: 26px; border-radius: 4px; }
+.form-tv .tv-set { position: relative; }
+.form-tv .tv-set.has-dot::after { content: ""; position: absolute; top: 7px; right: 7px; width: 10px; height: 10px; border-radius: 50%; background: var(--ivory); box-shadow: 0 0 0 3px var(--panel); }
+.form-tv .set-update { display: flex; align-items: center; gap: 20px; margin-top: 22px; padding: 16px 16px 16px 20px; border-radius: 12px; background: var(--hover); color: var(--muted); font-size: 17px; }
+.form-tv .set-update p { flex: 1; }
+.form-tv .set-update b { display: block; color: var(--ink); font-size: 20px; font-weight: 600; }
+
+/* The three busiest apps side by side, then the way to the rest */
+.form-tv .sec-apps { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 36px; align-items: center; margin-top: 28px; }
+.form-tv .sec-apps .sec-head { display: contents; }
+.form-tv .sec-apps .sec-head .btn-line { grid-column: 2; grid-row: 1; margin: 0; }
+.form-tv .sec-apps .apps { grid-column: 1; grid-row: 1; display: flex; gap: 36px; margin: 0; }
+.form-tv .sec-apps .note { grid-column: 1 / 3; margin: 0; padding: 20px 0; }
+.form-tv .sec-apps .app { flex: 1; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
+.form-tv .sec-apps .tile { display: none; }
+.form-tv .tile { width: 36px; height: 36px; border-radius: 9px; font-size: 18px; }
+.form-tv .sec-apps .app-name { color: var(--muted); font-size: 18px; }
+.form-tv .sec-apps .app-size { font-size: 22px; }
+.form-tv .sec-apps .app .pair { grid-column: 1; margin-top: 12px; }
+
+/* ---------- Cards in the middle of the screen ---------- */
+
+.form-tv .scrim { background: rgba(3, 12, 14, 0.74); }
+.form-tv .pop { left: 50%; top: 50%; width: 660px; padding: 40px 44px 40px; border-radius: 18px; transform: translate(-50%, -50%); }
+.form-tv .pop h2 { font-size: 28px; }
+.form-tv .pop h3 { margin-top: 24px; font-size: 21px; }
+.form-tv .amount-row { gap: 22px; margin-top: 28px; }
+.form-tv .round { width: 76px; height: 76px; }
+.form-tv .round .ic { width: 32px; height: 32px; }
+.form-tv .amount-box { height: 92px; gap: 12px; }
+.form-tv .amount { display: inline-block; width: auto; font-size: 54px; line-height: 90px; }
+.form-tv .amount-box span { font-size: 26px; }
+.form-tv .pop .hint { margin-top: 20px; }
+.form-tv .pop h2 + .hint { margin-top: 6px; }
+.form-tv .actions { gap: 14px; margin-top: 32px; }
+.form-tv .btn-solid, .form-tv .actions .btn-line, .form-tv .a-actions .btn-line, .form-tv .tour-foot .btn-line { height: 52px; padding: 0 26px; border-radius: 10px; font-size: 21px; }
+.form-tv .switch-row { min-height: 64px; margin-top: 14px; font-size: 22px; }
+.form-tv .switch-row.has-hint { padding: 14px 0 16px; }
+.form-tv button.switch-row:focus-visible, .form-tv button.switch-row.is-focus { outline-offset: 6px; border-radius: 6px; }
+.form-tv .switch-row small, .form-tv .set-version { font-size: 17px; }
+.form-tv .set-version { margin-top: 18px; }
+.form-tv .facts { gap: 12px; font-size: 19px; }
+.form-tv .pop-apps { width: 920px; }
+.form-tv .apps-all { columns: 2; column-gap: 56px; margin-top: 20px; }
+.form-tv .apps-all .app { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 7px 14px; padding: 11px 0; }
+
+/* Settings: what can be changed on the left, what the figures mean on the right */
+.form-tv .pop-settings { width: 1040px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 64px; align-items: start; }
+.form-tv .pop-settings h2, .form-tv .pop-settings .actions { grid-column: 1 / 3; }
+.form-tv .pop-settings h3 { margin-top: 30px; }
+.form-tv .set-row { gap: 14px; padding: 22px 0 24px; font-size: 22px; }
+.form-tv .choice button { height: 44px; padding: 0 12px; }
+.form-tv .set-tour { margin-top: 24px; height: 48px; }
+
+/* The walkthrough */
+.form-tv .tour-hole { border-radius: 18px; box-shadow: 0 0 0 3px var(--ivory), 0 0 0 3000px rgba(3, 12, 14, 0.74); }
+.form-tv .tour-card { width: 560px; padding: 32px 36px 30px; border-radius: 18px; }
+.form-tv .tour-card h2 { font-size: 28px; }
+.form-tv .tour-card p { margin-top: 12px; font-size: 21px; }
+/* The card over the chart has the least room, so the closing line is left to Settings itself */
+.form-tv .tour-card .hint { display: none; }
+.form-tv .tour-foot { gap: 14px; margin-top: 28px; }
+.form-tv .tour-dots { gap: 7px; }
+.form-tv .tour-dots i { width: 28px; height: 6px; border-radius: 3px; }
+
+/* ---------- The first open ---------- */
+
+.form-tv .access { display: grid; grid-template-columns: 1fr 1fr; column-gap: 80px; align-content: center; padding: 0 96px; }
+.form-tv .a-mark { grid-column: 1; grid-row: 1; width: 68px; height: 68px; }
+/* Inside the safe area, one press of Up from the buttons */
+.form-tv .a-lang { top: 40px; right: 64px; padding: 4px; border-radius: 12px; }
+.form-tv .a-lang button { height: 44px; padding: 0 20px; border-radius: 9px; font-size: 20px; }
+.form-tv .access h1 { grid-column: 1; grid-row: 2; margin-top: 28px; font-size: 38px; line-height: 1.16; }
+.form-tv .a-why { grid-column: 1; grid-row: 3; margin-top: 18px; font-size: 21px; }
+.form-tv .a-actions { grid-column: 1; grid-row: 4; gap: 14px; margin-top: 36px; }
+.form-tv .a-foot { grid-column: 1; grid-row: 5; margin-top: 18px; font-size: 18px; }
+.form-tv .a-row { display: none; }
+.form-tv .a-steps { grid-column: 2; grid-row: 1 / 4; align-self: end; gap: 20px; font-size: 22px; }
+.form-tv .a-steps li { gap: 16px; }
+.form-tv .a-steps li::before { width: 40px; height: 40px; font-size: 19px; }
+.form-tv .adb { grid-column: 2; grid-row: 4 / 6; margin-top: 36px; padding-top: 24px; border-top: 1px solid var(--panel-line); color: var(--panel-muted); font-size: 18px; }
+.form-tv .adb code { display: block; margin-top: 10px; padding: 12px 14px; border-radius: 8px; background: var(--panel-deep); color: var(--ivory); font: 15px/1.45 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }

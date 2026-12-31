@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetOdometer mockups</title>
+
+<!-- The one page to open. Every mockup is shown inside it: the tabs, the gallery and the
+     preview switch in place, and no link ever loads another page.
+
+     To add a mockup: give it a folder with its own styles.css and app.js, add the two lines
+     for them below, and have its app.js call Mock.group(). shell.js explains what a group gives.
+
+     Nothing loads from the internet. The typeface is Barlow, the one the app already ships,
+     copied into fonts/. -->
+
+<!-- The page itself, the app drawn by every tab, then one stylesheet per tab -->
+<link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="app/styles.css">
+<link rel="stylesheet" href="findings/styles.css">
+<link rel="stylesheet" href="desktop/styles.css">
+<link rel="stylesheet" href="phone/styles.css">
+<link rel="stylesheet" href="tv/styles.css">
+</head>
+<body data-theme="dark">
+
+<header class="sh-bar"></header>
+<main class="sh-main"></main>
+
+<!-- The page itself, the app drawn by every tab, then one script per tab, in the order of the tabs -->
+<script src="shell.js"></script>
+<script src="app/text.js"></script>
+<script src="app/app.js"></script>
+<script src="findings/app.js"></script>
+<script src="desktop/app.js"></script>
+<script src="phone/app.js"></script>
+<script src="tv/app.js"></script>
+</body>
+</html>

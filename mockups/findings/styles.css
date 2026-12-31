@@ -1,0 +1,97 @@
+/* NetOdometer mockups: the Findings tab. Throwaway, not app code.
+   A written page, so it takes the colours of the page around the screens (--sh-...), and
+   Barlow for its type. Everything is named fd-... */
+
+.fd {
+  padding: clamp(24px, 4vw, 56px);
+  background: var(--sh-bar);
+  color: var(--sh-text);
+  font: 400 17px/1.5 'Barlow', system-ui, sans-serif;
+}
+.fd h2, .fd h3, .fd h4, .fd p, .fd ul, .fd ol, .fd figure { margin: 0; padding: 0; }
+.fd ul, .fd ol { list-style: none; }
+.fd a { color: var(--sh-text); font-weight: 500; text-decoration: underline; text-decoration-color: var(--sh-accent); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.fd a:hover { color: var(--sh-accent); }
+
+.fd-top h2 { max-width: 23ch; font-size: clamp(30px, 4.2vw, 50px); font-weight: 600; line-height: 1.08; letter-spacing: -0.01em; text-wrap: balance; }
+.fd-top p { max-width: 68ch; margin-top: 22px; color: var(--sh-muted); font-size: 19px; }
+
+.fd-sec { margin-top: clamp(40px, 6vw, 72px); }
+.fd-sec h3 { margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid var(--sh-line); font-size: 24px; font-weight: 600; }
+
+.fd-keep { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px 40px; color: var(--sh-muted); }
+.fd-keep.fd-wide { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.fd-keep b { color: var(--sh-text); font-weight: 600; }
+
+.fd-round { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 44px; }
+@media (max-width: 900px) { .fd-round { grid-template-columns: minmax(0, 1fr); } }
+.fd-round b { display: block; font-size: 19px; font-weight: 600; }
+.fd-round p { margin: 4px 0 8px; color: var(--sh-muted); }
+
+/* ---------- The app today, with pins ---------- */
+
+.fd-audit { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+.fd-shot { position: sticky; top: calc(var(--sh-top, 60px) + 20px); }
+.fd-img { position: relative; border: 1px solid var(--sh-line); border-radius: 8px; overflow: hidden; }
+.fd-img img { display: block; width: 100%; height: auto; }
+.fd-img i, .fd-list li::before {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #C8320F;
+  color: #FFFFFF;
+  font: 600 15px/1 'Barlow', sans-serif;
+}
+.fd-img i { position: absolute; margin: -14px 0 0 -14px; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9), 0 3px 10px rgba(0, 0, 0, 0.4); }
+.fd-shot figcaption, .fd-drums figcaption { margin-top: 10px; color: var(--sh-muted); font-size: 14.5px; }
+
+.fd-list { counter-reset: pin; display: grid; gap: 22px; }
+.fd-list li { counter-increment: pin; position: relative; padding-left: 44px; }
+.fd-list li::before { content: counter(pin); position: absolute; left: 0; top: 0; }
+.fd-list b { font-size: 19px; font-weight: 600; }
+.fd-list p { margin: 2px 0 6px; color: var(--sh-muted); }
+
+/* ---------- The drums, before and after ---------- */
+
+.fd-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); gap: 28px 40px; }
+.fd-drums .no-app { position: relative; inset: auto; border-radius: 8px; }
+.fd-drums .cluster { display: flex; justify-content: center; padding: 30px 20px; }
+.fd-drums .odo { --dh: 76px; }
+.fd-drums.is-old .drum-part, .fd-drums.is-old .drum-live {
+  background: linear-gradient(180deg, #A19E91 0%, #E7E3D6 24%, #F7F3E7 50%, #E7E3D6 76%, #A19E91 100%);
+  color: #122A30;
+}
+
+/* ---------- Screen by screen ---------- */
+
+.fd-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 32px 44px; }
+.fd-cols h4 { font-size: 21px; font-weight: 600; }
+.fd-cols ul { display: grid; gap: 8px; color: var(--sh-muted); }
+.fd-cols li { position: relative; padding-left: 16px; }
+.fd-cols li::before { content: ""; position: absolute; left: 0; top: 0.68em; width: 6px; height: 2px; background: currentColor; }
+.fd-label { margin: 16px 0 6px; color: var(--sh-muted); font-size: 14.5px; font-weight: 600; }
+.fd-cols h4 + .fd-label { margin-top: 8px; }
+.fd-cols a { display: inline-block; margin-top: 12px; }
+
+/* ---------- Colour and type ---------- */
+
+.fd-tokens { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+.fd-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px 24px; }
+.fd-swatches li { display: grid; grid-template-columns: 44px 1fr; column-gap: 12px; align-items: center; font-size: 15px; }
+.fd-swatches i { grid-row: 1 / 4; width: 44px; height: 44px; border: 1px solid var(--sh-line); border-radius: 8px; }
+.fd-swatches b { font-weight: 600; }
+.fd-swatches code { color: var(--sh-muted); font: 13px/1.3 ui-monospace, Consolas, monospace; }
+.fd-swatches span { grid-column: 2; color: var(--sh-muted); font-size: 14px; line-height: 1.3; }
+.fd-type p { font-variant-numeric: tabular-nums; }
+.fd-t1 { font-size: 52px; font-weight: 600; line-height: 1.05; }
+.fd-t2 { margin-top: 12px; font-size: 19px; font-weight: 500; }
+.fd-t3 { font-size: 16px; }
+.fd-t4 { color: var(--sh-muted); font-size: 13.5px; }
+.fd-note { margin-top: 16px; color: var(--sh-muted); font-size: 15px; }
+
+@media (max-width: 900px) {
+  .fd-audit, .fd-tokens { grid-template-columns: 1fr; }
+  .fd-shot { position: static; }
+}

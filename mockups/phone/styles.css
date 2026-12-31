@@ -1,0 +1,213 @@
+/* NetOdometer mockups: the dashboard on an Android phone, drawn at 390 by 844.
+   Throwaway, not app code. The shared pieces are in ../app/styles.css.
+
+   The controls used most, the arrows and the four period lengths, sit at the bottom where
+   a thumb reaches them. Networks are three buttons across the top. Everything between
+   scrolls as one page, the panel with the drums included, as in the app today. */
+
+.form-phone { font-size: 15px; }
+
+/* The system's own bars, drawn in to show the app runs edge to edge */
+.form-phone .p-status {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 34px;
+  padding: 0 22px 0 24px;
+  background: var(--panel);
+  color: var(--ivory);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.form-phone .p-sys { display: flex; align-items: center; gap: 6px; }
+.form-phone .batt { position: relative; width: 22px; height: 11px; border: 1.5px solid currentColor; border-radius: 3px; }
+.form-phone .batt::before { content: ""; position: absolute; inset: 1.5px 6px 1.5px 1.5px; border-radius: 1px; background: currentColor; }
+.form-phone .p-nav { flex: none; display: grid; place-items: center; height: 22px; background: var(--raised); }
+.form-phone .p-nav i { width: 108px; height: 4px; border-radius: 2px; background: var(--muted); opacity: 0.7; }
+.form-phone .p-nav.is-panel { background: var(--panel); }
+.form-phone .p-nav.is-panel i { background: var(--ivory); }
+
+.form-phone .scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.form-phone .scroll::-webkit-scrollbar { display: none; }
+
+/* ---------- The panel ---------- */
+
+.form-phone .cluster { padding: 4px 20px 26px; }
+.form-phone .p-top { display: flex; align-items: center; justify-content: space-between; height: 46px; margin-right: -8px; }
+.form-phone .p-brand { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 600; }
+.form-phone .p-brand svg { width: 24px; height: 24px; }
+.form-phone .p-top .step { width: 44px; height: 44px; }
+
+/* Networks as buttons side by side. With more than three they slide sideways. */
+.form-phone .cluster .nets { display: flex; gap: 8px; margin: 6px 0 24px; overflow-x: auto; scrollbar-width: none; }
+.form-phone .cluster .net {
+  flex: 1 0 auto;
+  width: auto;
+  min-width: 96px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  align-content: start;
+  padding: 11px 12px 12px;
+  border-radius: 12px;
+  background: var(--panel-deep);
+}
+.form-phone .cluster .net.is-on { background: var(--ivory); }
+.form-phone .cluster .net-ico, .form-phone .cluster .net .pair { display: none; }
+.form-phone .cluster .net-name { font-size: 14px; }
+.form-phone .cluster .net-size { font-size: 17px; }
+.form-phone .cluster .net-limit { grid-column: 1; gap: 6px; margin-top: 2px; font-size: 12.5px; white-space: nowrap; }
+
+.form-phone .odo { --dh: 60px; }
+.form-phone .caption { font-size: 15px; }
+.form-phone .limit-none { flex-wrap: wrap; gap: 8px 12px; }
+
+.form-phone .speed { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+.form-phone .sp-figs b { min-width: 78px; font-size: 17px; }
+.form-phone .trace { height: 44px; }
+
+/* ---------- The page ---------- */
+
+.form-phone .page { padding: 26px 20px 34px; }
+.form-phone .sec-head { flex-wrap: wrap; gap: 0 12px; }
+.form-phone .legend { gap: 12px; margin-left: auto; font-size: 13.5px; }
+.form-phone .readout { order: 3; flex: 0 0 100%; min-height: 22px; font-size: 13.5px; }
+.form-phone .chart { height: 204px; margin-top: 8px; }
+.form-phone .c-y { width: 42px; }
+.form-phone .c-y span { right: 8px; }
+.form-phone .stack { width: 70%; }
+.form-phone .col.is-future .rise::after { width: 70%; }
+.form-phone .ref span { font-size: 12px; }
+
+/* The bar that was tapped, read out on the chart itself */
+.form-phone .callout {
+  position: absolute;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  gap: 3px;
+  min-width: 132px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+}
+.form-phone .callout.is-left { left: 0; }
+.form-phone .callout.is-right { right: 0; }
+.form-phone .callout b { font-weight: 600; }
+.form-phone .callout .c-total { font-size: 20px; font-weight: 600; }
+.form-phone .callout span { display: flex; align-items: center; color: var(--muted); }
+.form-phone .callout span.c-total { color: var(--ink); }
+.form-phone .callout .btn-solid { height: 36px; margin-top: 7px; padding: 0 14px; }
+
+.form-phone .sec-apps { margin-top: 38px; }
+.form-phone .app { padding: 12px 0; }
+.form-phone .foot { margin-top: 26px; color: var(--muted); font-size: 13.5px; }
+.form-phone .banner { flex-direction: column; align-items: stretch; gap: 12px; }
+.form-phone .banner .btn-solid { height: 44px; }
+.form-phone .update .upd-bar { width: 100%; margin: 2px 0 4px; }
+
+/* ---------- The bar at the bottom ---------- */
+
+.form-phone .dock { position: relative; flex: none; padding: 8px 14px 6px; border-top: 1px solid var(--line); background: var(--raised); }
+.form-phone .dock .step { width: 44px; height: 44px; }
+.form-phone .dock .when { flex: 1; font-size: 17px; }
+.form-phone .dock .tabs { margin-top: 6px; }
+.form-phone .dock .tabs button { flex: 1; height: 40px; padding: 0; }
+/* Away from the present, the way back floats above the bar */
+.form-phone .dock .back {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 12px);
+  height: 38px;
+  margin: 0;
+  padding: 0 16px 0 12px;
+  border: 0;
+  background: var(--ink);
+  box-shadow: var(--shadow);
+  color: var(--on-ink);
+  font-weight: 500;
+  transform: translateX(-50%);
+}
+
+/* ---------- Sheets ---------- */
+
+.form-phone .scrim { background: rgba(3, 12, 14, 0.62); }
+.form-phone .pop { left: 0; right: 0; bottom: 0; width: auto; max-height: calc(100% - 56px); overflow-y: auto; padding: 10px 22px 36px; border-width: 1px 0 0; border-radius: 22px 22px 0 0; scrollbar-width: none; }
+.form-phone .grab { display: block; width: 40px; height: 4px; margin: 0 auto 18px; border-radius: 2px; background: var(--line); }
+.form-phone .pop h2 { font-size: 20px; }
+.form-phone .round { width: 58px; height: 58px; }
+.form-phone .amount-box { height: 66px; }
+.form-phone .amount { font-size: 36px; line-height: 64px; }
+.form-phone .actions { flex-direction: column; margin-top: 24px; }
+.form-phone .choice button { height: 42px; }
+.form-phone .set-tour { width: 100%; height: 46px; justify-content: center; }
+
+/* The walkthrough: the card spans the screen, above or below the part it explains */
+.form-phone .tour-card { width: calc(100% - 32px); }
+.form-phone .tour-foot .btn-line, .form-phone .tour-foot .btn-solid { height: 44px; }
+.form-phone .actions > button { width: 100%; height: 48px; justify-content: center; }
+
+/* A warning from the system, and the app's own short message */
+.form-phone .notice {
+  position: absolute;
+  top: 42px;
+  left: 10px;
+  right: 10px;
+  z-index: 12;
+  display: flex;
+  gap: 12px;
+  padding: 13px 16px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+}
+.form-phone .n-ico { flex: none; width: 22px; height: 22px; margin-top: 2px; }
+.form-phone .n-ico svg { display: block; width: 100%; height: 100%; }
+.form-phone .notice small { display: block; color: var(--muted); font-size: 12.5px; }
+.form-phone .notice b { display: block; font-weight: 600; }
+.form-phone .toast {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 148px;
+  z-index: 9;
+  padding: 13px 16px;
+  border-radius: 10px;
+  background: var(--ink);
+  box-shadow: var(--shadow);
+  color: var(--on-ink);
+  font-weight: 500;
+  text-align: center;
+}
+
+/* ---------- The first open ---------- */
+
+.form-phone .access { padding: 30px 24px 10px; overflow-y: auto; scrollbar-width: none; }
+.form-phone .a-mark { width: 56px; height: 56px; }
+/* Level with the mark, at the top right where a thumb is not needed again */
+.form-phone .a-lang { top: 38px; right: 24px; }
+.form-phone .a-lang button { height: 34px; padding: 0 11px; font-size: 14px; }
+.form-phone .access h1 { margin-top: 24px; font-size: 27px; line-height: 1.18; }
+.form-phone .a-why { margin-top: 12px; font-size: 16px; }
+.form-phone .a-steps { gap: 12px; margin-top: 24px; font-size: 16px; }
+.form-phone .a-steps li { gap: 12px; }
+.form-phone .a-steps li::before { width: 28px; height: 28px; font-size: 14px; }
+.form-phone .a-row { gap: 12px; margin-top: 22px; padding: 12px 14px; }
+.form-phone .a-ico { width: 34px; height: 34px; }
+.form-phone .a-actions { flex-direction: column; gap: 8px; margin-top: 28px; }
+.form-phone .a-actions button { width: 100%; height: 50px; justify-content: center; font-size: 16px; }
+.form-phone .a-foot { margin-top: 12px; font-size: 13.5px; text-align: center; }
+.form-phone .access > .btn-line { align-self: center; margin-top: 14px; border: 0; text-decoration: underline; text-underline-offset: 3px; }
+.form-phone .help { margin-top: 6px; color: var(--panel-muted); font-size: 14px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .form-phone .pop { animation: no-sheet 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .form-phone .scrim { animation: no-fade 0.2s; }
+  @keyframes no-sheet { from { transform: translateY(100%); } }
+  @keyframes no-fade { from { opacity: 0; } }
+}

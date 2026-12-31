@@ -1,0 +1,482 @@
+/* NetOdometer mockups: the proposed dashboard. Throwaway, not app code.
+   This file holds what the computer, the phone and the TV share: the colours, the drums and
+   every piece the three layouts are built from. Each layout is in its own folder.
+   Everything is inside .no-app, so nothing here can touch the page around the screens. */
+
+/* Barlow is the typeface the app already ships. Three weights, no others. */
+@font-face { font-family: 'Barlow'; font-weight: 400; font-display: swap; src: url('../fonts/Barlow-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Barlow'; font-weight: 500; font-display: swap; src: url('../fonts/Barlow-Medium.ttf') format('truetype'); }
+@font-face { font-family: 'Barlow'; font-weight: 600; font-display: swap; src: url('../fonts/Barlow-SemiBold.ttf') format('truetype'); }
+
+/* ---------- Colours ----------
+   The instrument panel keeps the app's teal and ivory in both themes. Download is teal and
+   upload is orange wherever they appear, and nothing else uses those two colours. */
+
+.no-app {
+  --panel: #12343B;
+  --panel-deep: #0D292F;
+  --panel-hover: #1C4650;
+  --panel-line: #2D5861;
+  --panel-muted: #A6C1C6;
+  --ivory: #F3EFE2;
+  --panel-down: #2DA9B5;
+  --panel-up: #E98A33;
+  --warn: #F2C037;
+  --crit: #FF7A6B;
+
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--page);
+  color: var(--ink);
+  font: 400 15px/1.45 'Barlow', 'Segoe UI', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  -webkit-font-smoothing: antialiased;
+}
+.no-app[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0B1A1E;
+  --raised: #14282E;
+  --hover: #13262B;
+  --line: #20373D;
+  --ink: #E8F0F1;
+  --on-ink: #0B1A1E;
+  --muted: #93A9AE;
+  --down: #2AA3AF;
+  --up: #E08230;
+  --tile: #1C343A;
+  --bad: #FF8F82;
+  --warn-t: #F2C037;
+  --crit-t: #FF8F82;
+  --track: #1D343A;
+  --ring: #E8F0F1;
+  --chrome: #071316;
+  --shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+}
+.no-app[data-theme="light"] {
+  color-scheme: light;
+  --page: #F6F4EC;
+  --raised: #FFFFFF;
+  --hover: #ECE9DC;
+  --line: #DAD6C6;
+  --ink: #10242A;
+  --on-ink: #F6F4EC;
+  --muted: #536468;
+  --down: #00809E;
+  --up: #C9650F;
+  --tile: #E5E2D3;
+  --bad: #B3261E;
+  --warn-t: #855600;
+  --crit-t: #B3261E;
+  --track: #E4E0D1;
+  --ring: #10242A;
+  --chrome: #E9E6D9;
+  --shadow: 0 18px 44px rgba(16, 36, 42, 0.24);
+}
+
+/* Inside the panel the shared pieces take the panel's colours without knowing it. */
+.no-app .cluster, .no-app .rail, .no-app .access {
+  --ink: var(--ivory);
+  --on-ink: var(--panel);
+  --muted: var(--panel-muted);
+  --line: var(--panel-line);
+  --hover: var(--panel-hover);
+  --down: var(--panel-down);
+  --up: var(--panel-up);
+  --warn-t: var(--warn);
+  --crit-t: var(--crit);
+  --track: rgba(0, 0, 0, 0.3);
+  --ring: var(--ivory);
+  background: var(--panel);
+  color: var(--ivory);
+}
+
+.no-app *, .no-app *::before, .no-app *::after { box-sizing: border-box; }
+.no-app h1, .no-app h2, .no-app h3, .no-app p, .no-app ol, .no-app ul { margin: 0; padding: 0; font: inherit; }
+.no-app ol, .no-app ul { list-style: none; }
+.no-app button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.no-app button:disabled { cursor: default; }
+.no-app :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.no-app .ic { display: block; flex: none; }
+.no-app .grow { flex: 1; }
+
+/* ---------- Small pieces ---------- */
+
+.no-app .sw { display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 2px; }
+.no-app .sw-down { background: var(--down); }
+.no-app .sw-up { background: var(--up); }
+
+/* Connected now */
+.no-app .pulse { flex: none; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+.no-app .btn-line {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.no-app .btn-line:hover { background: var(--hover); border-color: var(--muted); }
+.no-app .btn-solid {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.no-app .btn-ghost { display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 10px; border-radius: 8px; font-weight: 500; }
+.no-app .btn-ghost:hover { background: var(--hover); }
+.no-app .hint { color: var(--muted); font-size: 13.5px; }
+.no-app .note { margin-top: 6px; color: var(--muted); font-size: 13.5px; }
+
+/* ---------- The period: two arrows with the date between them, and the four lengths ---------- */
+
+.no-app .stepper { display: flex; align-items: center; gap: 2px; }
+.no-app .step { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; }
+.no-app .step:hover:not(:disabled) { background: var(--hover); }
+.no-app .step:disabled { opacity: 0.32; }
+.no-app .when { min-width: 172px; padding: 0 4px; font-size: 18px; font-weight: 500; text-align: center; white-space: nowrap; }
+
+.no-app .back {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  margin-left: 8px;
+  padding: 0 13px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.no-app .back:hover { background: var(--hover); }
+
+.no-app .tabs { flex: none; display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--track); }
+.no-app .tabs button { height: 32px; padding: 0 15px; border-radius: 7px; color: var(--muted); text-align: center; white-space: nowrap; }
+.no-app .tabs button:hover { color: var(--ink); }
+.no-app .tabs button[aria-checked="true"] { background: var(--ink); color: var(--on-ink); font-weight: 500; }
+
+/* ---------- The drums ----------
+   --dh is the height of one drum. Everything else follows from it, so each layout only sets that. */
+
+.no-app .odo { --dh: 78px; display: flex; align-items: flex-end; gap: calc(var(--dh) * 0.055); line-height: 1; }
+.no-app .drum {
+  position: relative;
+  flex: none;
+  width: calc(var(--dh) * 0.66);
+  height: var(--dh);
+  overflow: hidden;
+  border-radius: calc(var(--dh) * 0.08);
+  background: linear-gradient(180deg, #020C0E 0%, #0A2228 24%, #133239 50%, #0A2228 76%, #020C0E 100%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+  color: var(--ivory);
+}
+.no-app .strip { display: block; will-change: transform; }
+.no-app .strip b { display: block; height: var(--dh); font-size: calc(var(--dh) * 0.8); font-weight: 600; line-height: var(--dh); text-align: center; }
+.no-app .drum.is-dim { color: #4F747B; }
+.no-app .drum-part { color: #BDCFCE; }
+.no-app .drum-live {
+  background: linear-gradient(180deg, #A19E91 0%, #E7E3D6 24%, #F7F3E7 50%, #E7E3D6 76%, #A19E91 100%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+  color: #CC640F;
+}
+.no-app .odo-pt { flex: none; width: calc(var(--dh) * 0.1); height: calc(var(--dh) * 0.1); margin-bottom: calc(var(--dh) * 0.1); border-radius: 1px; background: var(--ivory); }
+.no-app .odo-unit { margin-left: calc(var(--dh) * 0.09); padding-bottom: calc(var(--dh) * 0.07); color: var(--ivory); font-size: calc(var(--dh) * 0.36); font-weight: 500; }
+
+.no-app .caption { margin-top: 12px; font-size: 16px; }
+
+/* ---------- The monthly limit: a scale, with a bell where each warning comes ---------- */
+
+.no-app .limit { margin-top: 18px; }
+.no-app .limit-none { display: flex; align-items: center; gap: 12px; }
+.no-app .gauge { position: relative; }
+.no-app .g-track { height: 10px; overflow: hidden; border-radius: 3px; background: var(--track); }
+.no-app .g-fill { display: block; height: 100%; border-radius: 3px 0 0 3px; background: var(--ink); }
+.no-app .lv1 .g-fill { background: var(--warn); }
+.no-app .lv2 .g-fill { background: var(--crit); }
+.no-app .g-ticks {
+  position: relative;
+  height: 5px;
+  margin-top: 3px;
+  border-right: 1px solid var(--muted);
+  background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 10%);
+}
+.no-app .g-ticks::after { content: ""; position: absolute; left: 80%; top: 0; width: 1px; height: 100%; background: var(--muted); }
+.no-app .g-scale { position: relative; height: 18px; margin-top: 2px; color: var(--muted); font-size: 12.5px; }
+.no-app .g-scale b { font-weight: 400; }
+.no-app .g-scale span { position: absolute; top: 0; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.no-app .g-mark { transform: translateX(-100%); }
+.no-app .g-end { right: 0; }
+.no-app .limit-line { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
+.no-app .limit-line p { flex: 1; min-width: 0; }
+.no-app .limit-line b { font-weight: 600; }
+.no-app .lv1 .limit-line b { color: var(--warn-t); }
+.no-app .lv2 .limit-line b { color: var(--crit-t); }
+
+/* ---------- Speed over the last minute ---------- */
+
+.no-app .speed { flex: 1; min-width: 0; }
+.no-app .sp-figs { display: flex; align-items: baseline; gap: 18px; color: var(--muted); }
+.no-app .sp-figs span { display: inline-flex; align-items: baseline; white-space: nowrap; }
+.no-app .sp-figs small { font-size: inherit; }
+.no-app .sp-figs b { min-width: 88px; margin-left: 7px; color: var(--ivory); font-size: 19px; font-weight: 600; }
+.no-app .sp-on { display: inline-flex; align-items: center; gap: 7px; }
+.no-app .sp-on .pulse { color: var(--ivory); }
+.no-app .sp-plot { position: relative; margin-top: 6px; }
+.no-app .trace { display: block; width: 100%; height: 72px; border-top: 1px dashed var(--panel-line); border-bottom: 1px solid var(--panel-muted); }
+/* What the dashed line at the top of the trace stands for */
+.no-app .sp-top { position: absolute; top: 4px; left: 0; padding-right: 6px; background: var(--panel); color: var(--muted); font-size: 12.5px; line-height: 1; }
+.no-app .t-area { fill: var(--panel-down); opacity: 0.2; }
+.no-app .t-down, .no-app .t-up { fill: none; stroke-width: 1.8; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.no-app .t-down { stroke: var(--panel-down); }
+.no-app .t-up { stroke: var(--panel-up); }
+/* A tick every ten seconds */
+.no-app .sp-axis {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 6px;
+  border-right: 1px solid var(--panel-line);
+  background: repeating-linear-gradient(90deg, var(--panel-line) 0 1px, transparent 1px calc(100% / 6)) top / 100% 4px no-repeat;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* ---------- Networks ---------- */
+
+.no-app .net {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+  width: 100%;
+  padding: 12px;
+  border-radius: 10px;
+}
+.no-app .net:hover { background: var(--hover); }
+/* The chosen network is an ivory plate, as the one live drum is. Inside it the colours are
+   the ones made for a light surface. */
+.no-app .net.is-on {
+  --ink: #12343B;
+  --muted: #4B6368;
+  --line: rgba(18, 52, 59, 0.18);
+  --down: #00809E;
+  --up: #C9650F;
+  --warn-t: #855600;
+  --crit-t: #B3261E;
+  background: var(--ivory);
+  color: var(--ink);
+}
+.no-app .net-ico { color: var(--muted); }
+.no-app .net.is-on .net-ico { color: var(--ink); }
+.no-app .net-name { display: flex; align-items: center; gap: 8px; overflow: hidden; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.no-app .net-size { font-weight: 600; }
+.no-app .net .pair, .no-app .net-limit { grid-column: 2 / 4; }
+.no-app .net-limit { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; }
+.no-app .net-limit i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.no-app .net-limit.lv1 { color: var(--warn-t); }
+.no-app .net-limit.lv2 { color: var(--crit-t); }
+.no-app .net-limit.lv1 i, .no-app .net-limit.lv2 i { background: currentColor; }
+
+/* A thin bar of download then upload, against the largest in its list */
+.no-app .pair { display: flex; height: 4px; overflow: hidden; border-radius: 2px; background: var(--line); }
+.no-app .p-down { background: var(--down); }
+.no-app .p-up { background: var(--up); }
+
+/* ---------- A section of the page ---------- */
+
+.no-app .sec-head { display: flex; align-items: center; gap: 18px; min-height: 32px; }
+.no-app .sec-head h2 { flex: none; font-size: 19px; font-weight: 500; white-space: nowrap; }
+.no-app .sec-head .btn-line { margin-left: auto; }
+.no-app .legend { flex: none; display: flex; gap: 18px; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.no-app .legend b { margin-left: 4px; color: var(--ink); font-weight: 600; }
+
+/* The line that reads out one bar */
+.no-app .readout { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; overflow: hidden; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.no-app .readout b { color: var(--ink); font-weight: 600; }
+.no-app .readout .r-total { color: var(--ink); font-weight: 600; }
+.no-app .readout .sw { margin-right: 6px; }
+
+/* ---------- The chart ---------- */
+
+.no-app .chart { --labels: 26px; display: flex; height: 210px; margin-top: 12px; }
+.no-app .chart-empty { display: grid; place-items: center; border-bottom: 1px solid var(--line); }
+.no-app .chart-empty p { max-width: 330px; color: var(--muted); text-align: center; }
+.no-app .c-y { position: relative; flex: none; width: 48px; margin-bottom: var(--labels); }
+.no-app .c-y span { position: absolute; right: 10px; transform: translateY(50%); color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.no-app .c-plot { position: relative; flex: 1; min-width: 0; }
+.no-app .c-grid { position: absolute; inset: 0 0 var(--labels); border-bottom: 1px solid var(--line); }
+.no-app .c-grid i { position: absolute; left: 0; right: 0; height: 1px; background: var(--line); opacity: 0.7; }
+.no-app .ref { position: absolute; left: 0; right: 0; z-index: 2; border-top: 1.5px dashed var(--muted); pointer-events: none; }
+.no-app .ref span { position: absolute; right: 0; bottom: 4px; padding: 1px 7px; border-radius: 4px; background: var(--page); color: var(--ink); font-size: 12.5px; white-space: nowrap; }
+.no-app .c-cols { position: absolute; inset: 0; display: flex; }
+.no-app .col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; border-radius: 4px; text-align: center; }
+.no-app span.col { cursor: default; }
+.no-app .col[aria-disabled="true"] { cursor: default; }
+.no-app .rise { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.no-app .stack { width: 64%; max-width: 30px; display: flex; flex-direction: column; overflow: hidden; border-radius: 2px 2px 0 0; }
+.no-app .b-up { flex-basis: 0; border-bottom: 1px solid var(--page); background: var(--up); }
+.no-app .b-down { flex-basis: 0; background: var(--down); }
+.no-app .lab { flex: none; height: var(--labels); color: var(--muted); font-size: 12.5px; line-height: var(--labels); white-space: nowrap; }
+.no-app .lab.is-thin { visibility: hidden; }
+.no-app .col:hover, .no-app .col.is-read, .no-app .col.is-sel { background: var(--hover); }
+.no-app .col.is-read .lab, .no-app .col.is-sel .lab { visibility: visible; color: var(--ink); }
+/* Today, and the days still to come */
+.no-app .col.is-now .lab { visibility: visible; color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--ink); }
+.no-app .col.is-future .stack { display: none; }
+.no-app .col.is-future .rise::after { content: ""; width: 64%; max-width: 30px; height: 3px; border-radius: 2px 2px 0 0; background: var(--line); }
+.no-app .col.is-future .lab { opacity: 0.6; }
+
+/* ---------- Programs or apps ---------- */
+
+.no-app .apps { margin-top: 8px; }
+.no-app .app {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 7px 14px;
+  align-items: center;
+  padding: 12px 0;
+  break-inside: avoid;
+}
+.no-app .tile { grid-row: 1 / 3; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: var(--tile); font-size: 14px; font-weight: 500; }
+.no-app .app-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.no-app .app-size { font-weight: 600; }
+.no-app .app .pair { grid-column: 2 / 4; }
+
+/* ---------- Cards that open over the screen ---------- */
+
+.no-app .layer { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+.no-app .layer > * { pointer-events: auto; }
+.no-app .scrim { position: absolute; inset: 0; }
+.no-app .pop {
+  position: absolute;
+  width: 352px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+}
+.no-app .pop h2 { font-size: 18px; font-weight: 600; }
+.no-app .pop h3 { margin-top: 24px; font-size: 15px; font-weight: 600; }
+.no-app .pop .hint { display: flex; align-items: center; gap: 7px; margin-top: 14px; }
+.no-app .pop h2 + .hint { margin-top: 4px; }
+.no-app .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+.no-app .actions .btn-line { height: 38px; }
+.no-app .error { margin-top: 10px; color: var(--bad); font-size: 14px; }
+
+.no-app .amount-row { display: flex; align-items: center; gap: 12px; margin-top: 20px; }
+.no-app .round { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid var(--line); border-radius: 50%; }
+.no-app .round:hover { background: var(--hover); border-color: var(--muted); }
+.no-app .amount-box {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  height: 58px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--hover);
+}
+.no-app .amount-box:focus-within { border-color: var(--ink); }
+.no-app .amount { width: 96px; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: 600 32px/56px 'Barlow', sans-serif; font-variant-numeric: tabular-nums; text-align: right; }
+.no-app .amount-box span { color: var(--muted); font-size: 18px; font-weight: 500; }
+
+.no-app .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 50px; margin-top: 10px; border-bottom: 1px solid var(--line); font-size: 16px; font-weight: 500; }
+.no-app .switch { position: relative; flex: none; width: 42px; height: 24px; border-radius: 12px; background: var(--line); }
+.no-app .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--muted); }
+.no-app [aria-checked="true"] > .switch, .no-app .switch.is-on { background: var(--down); }
+.no-app [aria-checked="true"] > .switch::after, .no-app .switch.is-on::after { left: 21px; background: #FFFFFF; }
+.no-app .ok { display: inline-flex; align-items: center; gap: 6px; color: var(--down); }
+.no-app .facts { display: grid; gap: 10px; margin-top: 10px; color: var(--muted); font-size: 14.5px; }
+.no-app .facts li { position: relative; padding-left: 14px; }
+.no-app .facts li::before { content: ""; position: absolute; left: 0; top: 0.62em; width: 5px; height: 1.5px; background: currentColor; }
+
+/* The language, and the way back into the walkthrough */
+.no-app .set-row { display: grid; gap: 10px; padding: 16px 0 18px; border-bottom: 1px solid var(--line); font-size: 16px; font-weight: 500; }
+.no-app .choice button { flex: 1; height: 34px; }
+.no-app .set-tour { margin-top: 18px; height: 38px; }
+
+/* ---------- The walkthrough ----------
+   Everything dims except the part being explained. The card beside it says one thing. */
+
+.no-app .tour-block { position: absolute; inset: 0; }
+.no-app .tour-hole { position: absolute; border-radius: 14px; box-shadow: 0 0 0 2px var(--ivory), 0 0 0 3000px rgba(3, 12, 14, 0.7); pointer-events: none; }
+.no-app .tour-card { position: absolute; width: 344px; padding: 22px 24px 20px; border-radius: 14px; background: var(--raised); box-shadow: var(--shadow); color: var(--ink); }
+.no-app .tour-card h2 { font-size: 20px; font-weight: 600; }
+.no-app .tour-card p { margin-top: 8px; font-size: 16px; }
+.no-app .tour-card .hint { font-size: 14px; }
+.no-app .tour-foot { display: flex; align-items: center; gap: 8px; margin-top: 22px; }
+.no-app .tour-foot .btn-line { height: 38px; }
+.no-app .tour-dots { display: flex; gap: 5px; margin-right: auto; }
+.no-app .tour-dots i { width: 18px; height: 4px; border-radius: 2px; background: var(--track); }
+.no-app .tour-dots i.is-on { background: var(--ink); }
+.no-app.has-tour .scroll, .no-app.has-tour .page { overflow: hidden; }
+
+/* ---------- A new version ---------- */
+
+.no-app .update span { display: block; }
+.no-app .upd-bar { flex: none; display: block; width: 168px; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.no-app .upd-bar i { display: block; height: 100%; border-radius: 3px; background: var(--down); transition: width 0.9s linear; }
+.no-app .switch-row.has-hint { padding: 10px 0 12px; text-align: left; }
+.no-app .switch-row small { display: block; margin-top: 2px; color: var(--muted); font-size: 13.5px; font-weight: 400; }
+.no-app .set-version { margin-top: 14px; color: var(--muted); font-size: 13.5px; }
+
+/* ---------- Android: asking for usage access ---------- */
+
+.no-app .banner { display: flex; align-items: center; gap: 18px; margin-bottom: 24px; padding: 16px 18px; border-radius: 12px; background: var(--raised); }
+.no-app .banner p { flex: 1; color: var(--muted); }
+.no-app .banner b { display: block; color: var(--ink); font-weight: 600; }
+
+.no-app .access { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.no-app .a-lang { position: absolute; }
+.no-app .a-lang button { flex: none; }
+.no-app .access h1 { font-weight: 600; text-wrap: balance; }
+.no-app .a-why { color: var(--panel-muted); }
+.no-app .a-mark svg, .no-app .a-ico svg { display: block; width: 100%; height: 100%; }
+.no-app .a-steps { counter-reset: step; display: grid; }
+.no-app .a-steps li { counter-increment: step; display: flex; align-items: center; }
+.no-app .a-steps li::before { content: counter(step); flex: none; display: grid; place-items: center; border: 1px solid var(--panel-line); border-radius: 50%; font-weight: 600; }
+/* What the switch looks like in Android's own settings */
+.no-app .a-row { display: flex; align-items: center; border-radius: 12px; background: var(--panel-deep); }
+.no-app .a-row > span:nth-child(2) { flex: 1; display: grid; }
+.no-app .a-row b { font-weight: 500; }
+.no-app .a-row small { color: var(--panel-muted); font-size: 0.86em; }
+.no-app .a-ico { flex: none; }
+.no-app .a-actions { display: flex; }
+.no-app .a-foot { color: var(--panel-muted); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .no-app .switch, .no-app .switch::after { transition: left 0.15s, background-color 0.15s; }
+  .no-app .col, .no-app .net, .no-app .tabs button { transition: background-color 0.12s; }
+  .no-app .tour-card { animation: no-tour 0.18s ease-out; }
+  @keyframes no-tour { from { opacity: 0; transform: translateY(6px); } }
+}

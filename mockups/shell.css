@@ -1,0 +1,325 @@
+/* NetOdometer mockups: the page around the screens. Throwaway, not app code.
+   It follows the page used for the ReaderOne mockups.
+   Everything here is named sh-... and set in the system font on purpose, so the page
+   never passes for part of the app. Its colours follow the app colours chosen in the bar. */
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--sh-accent); outline-offset: 2px; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  overflow-x: clip;
+  background: var(--sh-canvas) radial-gradient(var(--sh-dot) 0.8px, transparent 1px) 0 0 / 20px 20px;
+  color: var(--sh-text);
+  font: 14px/1.5 system-ui, 'Segoe UI', sans-serif;
+}
+body[data-theme="dark"] {
+  color-scheme: dark;
+  --sh-canvas: #071215;
+  --sh-dot: #17292E;
+  --sh-bar: #0D1D21;
+  --sh-line: #223A40;
+  --sh-soft: #13272C;
+  --sh-text: #E8F0F1;
+  --sh-muted: #93A9AE;
+  --sh-accent: #E8862F;
+  --sh-solid: #F3EFE2;
+  --sh-on-solid: #0D1D21;
+}
+body[data-theme="light"] {
+  color-scheme: light;
+  --sh-canvas: #E6E3D7;
+  --sh-dot: #CCC8B8;
+  --sh-bar: #FBFAF5;
+  --sh-line: #D3CFBF;
+  --sh-soft: #EFEDE3;
+  --sh-text: #10242A;
+  --sh-muted: #536468;
+  --sh-accent: #B4570A;
+  --sh-solid: #12343B;
+  --sh-on-solid: #F3EFE2;
+}
+
+.sh-brand, .sh-tabs button, .sh-arrow, .sh-seg button, .sh-cap, .sh-open,
+.sh-round, .sh-strip button, .sh-tries button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sh-bar svg, .sh-main .sh-cap svg, .sh-round svg, .sh-strip i svg { display: block; flex: none; }
+
+.sh-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- The bar ---------- */
+
+.sh-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  height: 60px;
+  padding: 0 clamp(16px, 3vw, 40px);
+  background: var(--sh-bar);
+  border-bottom: 1px solid var(--sh-line);
+}
+
+.sh-brand { flex: none; display: inline-flex; align-items: center; gap: 10px; }
+.sh-ico { display: block; width: 28px; height: 28px; }
+.sh-ico svg { width: 100%; height: 100%; }
+.sh-wm {
+  font-family: 'Barlow', system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.sh-sub { margin-left: 2px; color: var(--sh-muted); font-size: 13px; }
+
+.sh-groups { flex: 1; min-width: 0; display: flex; align-items: center; align-self: stretch; gap: 8px; }
+.sh-arrow {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--sh-line);
+  border-radius: 50%;
+  background: var(--sh-soft);
+}
+.sh-arrow:disabled { opacity: 0.35; cursor: default; }
+.sh-groups.fits .sh-arrow { display: none; }
+
+.sh-tabs {
+  position: relative;
+  display: flex;
+  align-self: stretch;
+  gap: clamp(18px, 2.2vw, 34px);
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.sh-tabs::-webkit-scrollbar { display: none; }
+.sh-tabs button {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sh-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sh-tabs button:focus-visible { outline-offset: -3px; }
+.sh-tabs small { font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; opacity: 0.85; }
+.sh-tabs button:hover, .sh-tabs button[aria-current="page"] { color: var(--sh-text); }
+.sh-tabs button[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--sh-accent);
+}
+
+.sh-tools { flex: none; display: flex; align-items: center; gap: 10px; }
+
+.sh-seg { display: inline-flex; padding: 3px; border: 1px solid var(--sh-line); border-radius: 999px; background: var(--sh-soft); }
+.sh-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 999px;
+  color: var(--sh-muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sh-seg button:hover { color: var(--sh-text); }
+.sh-seg button[aria-pressed="true"] { background: var(--sh-solid); color: var(--sh-on-solid); }
+
+/* ---------- Under the bar ---------- */
+
+.sh-main { padding: 0 clamp(16px, 3vw, 40px) 64px; }
+.sh-gallery, .sh-preview, .sh-board { max-width: 1500px; margin: 0 auto; }
+
+.sh-intro { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; padding: 24px 0 22px; }
+.sh-intro h1 { margin: 0; font-size: 19px; font-weight: 650; line-height: 1.3; }
+.sh-intro p { flex: 1 1 300px; max-width: 76ch; margin: 0; color: var(--sh-muted); }
+.sh-status { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; }
+.sh-status::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--sh-muted); }
+.sh-status.is-waiting::before { border-color: var(--sh-accent); background: var(--sh-accent); }
+
+.sh-broken { margin: 0; padding: 24px; color: var(--sh-text); font-size: 14px; }
+
+/* ---------- Gallery ---------- */
+
+.sh-grid {
+  --s: 0.3;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--min, 400px)), 1fr));
+  gap: 36px clamp(20px, 2.6vw, 40px);
+}
+.sh-card { display: grid; gap: 13px; align-content: start; min-width: 0; }
+
+.sh-cap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 0 4px;
+  text-align: left;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.sh-cap span {
+  padding-right: 12px;
+  border-right: 1px solid var(--sh-line);
+  color: var(--sh-muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.sh-cap svg { margin-left: auto; color: var(--sh-muted); }
+
+.sh-frame { position: relative; }
+/* The hairline keeps a dark window visible on the dark page */
+.sh-grid .sh-frame { width: 100%; aspect-ratio: var(--w) / var(--h); border-radius: calc(10px * var(--s)); box-shadow: 0 0 0 1px var(--sh-line); }
+.sh-host {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--w) * 1px);
+  height: calc(var(--h) * 1px);
+  transform: scale(var(--s));
+  transform-origin: 0 0;
+}
+.sh-grid .sh-host { pointer-events: none; }
+.sh-open { position: absolute; inset: 0; border-radius: 6px; }
+.sh-card:hover .sh-frame, .sh-cap:focus-visible + .sh-frame { outline: 2px solid var(--sh-accent); outline-offset: 5px; }
+.sh-card:hover .sh-cap svg { color: var(--sh-text); }
+
+/* ---------- Preview ---------- */
+
+.sh-row { display: flex; align-items: center; gap: 10px; padding: 14px 0; }
+.sh-round {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--sh-line);
+  border-radius: 50%;
+  background: var(--sh-bar);
+}
+.sh-round:hover { border-color: var(--sh-muted); }
+
+.sh-strip {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sh-strip::-webkit-scrollbar { display: none; }
+.sh-strip button {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--sh-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sh-strip button:focus-visible { outline-offset: -2px; }
+.sh-strip button span { font-size: 12px; font-variant-numeric: tabular-nums; }
+.sh-strip button:hover { color: var(--sh-text); }
+.sh-strip button[aria-current="true"] { background: var(--sh-bar); box-shadow: inset 0 0 0 1px var(--sh-line); color: var(--sh-text); }
+.sh-strip button[aria-current="true"]::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 4px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--sh-accent);
+}
+.sh-strip i { flex: none; display: grid; place-items: center; width: 12px; color: var(--sh-muted); opacity: 0.6; }
+
+.sh-pos { flex: none; min-width: 58px; text-align: right; color: var(--sh-muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.sh-fit { --s: 0.5; }
+.sh-fit .sh-frame { width: calc(var(--w) * var(--s) * 1px); height: calc(var(--h) * var(--s) * 1px); margin: 0 auto; }
+
+.sh-notes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 28px;
+  align-items: start;
+  max-width: 1120px;
+  margin: 20px auto 0;
+}
+.sh-notes h1 { grid-column: 1; margin: 0; font-size: 15px; font-weight: 650; }
+.sh-notes p { grid-column: 1; max-width: 78ch; margin: 0; color: var(--sh-muted); }
+.sh-tries { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 420px; }
+.sh-tries button { height: 32px; padding: 0 14px; border: 1px solid var(--sh-line); border-radius: 999px; background: var(--sh-bar); white-space: nowrap; }
+.sh-tries button:hover { border-color: var(--sh-accent); }
+
+.sh-keys { max-width: 1120px; margin: 16px auto 0; color: var(--sh-muted); font-size: 12.5px; }
+.sh-keys kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--sh-line);
+  border-radius: 4px;
+  background: var(--sh-bar);
+  font: inherit;
+  text-align: center;
+}
+
+/* ---------- A long page, such as the brand proposals ---------- */
+
+.sh-page { border: 1px solid var(--sh-line); border-radius: 10px; overflow: clip; }
+
+/* ---------- Narrow panels ---------- */
+
+@media (max-width: 1000px) {
+  .sh-bar { flex-wrap: wrap; gap: 0 12px; height: auto; padding-top: 9px; }
+  .sh-tools { margin-left: auto; }
+  .sh-groups { order: 3; flex: 0 0 100%; height: 44px; }
+  .sh-sub { display: none; }
+  .sh-notes { grid-template-columns: 1fr; }
+  .sh-tries { grid-column: 1; grid-row: auto; justify-content: flex-start; margin-top: 10px; }
+}
+@media (max-width: 640px) {
+  .sh-wm { display: none; }
+  .sh-tools { gap: 7px; }
+  .sh-seg button { padding: 0 10px; }
+  .sh-mode button span { display: none; }
+  .sh-lang button { padding: 0 8px; }
+  .sh-pos { display: none; }
+  .sh-keys { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sh-seg button, .sh-tabs button, .sh-strip button { transition: color 0.15s, background-color 0.15s; }
+}
