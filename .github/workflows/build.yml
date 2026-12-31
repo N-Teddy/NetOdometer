@@ -107,6 +107,10 @@ jobs:
           version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
           dotnet publish src/NetOdometer.Android -c Release -o artifacts/apk 2>&1 | tee out/build.txt
           cp artifacts/apk/*-Signed.apk "artifacts/downloads/NetOdometer-$version-android.apk"
+          signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
+          print=$("$signer" verify --print-certs artifacts/downloads/*.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          [[ -n $print ]] || { echo "::error::The app isn't signed."; exit 1; }
+          echo "::notice title=Android signature::${{ steps.key.outputs.key }} key, certificate SHA-256 $print"
       - name: Build for the emulators
         run: |
           folder=$(mktemp -d) && bash packaging/android-key.sh "$folder" # test versions never get the permanent key

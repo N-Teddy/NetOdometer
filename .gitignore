@@ -6,3 +6,6 @@ TestResults/
 .vscode/
 *.user
 app.md
+
+# Working copies of other sessions
+.claude/worktrees/

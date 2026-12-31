@@ -6,8 +6,9 @@ apk=${1:?apk} kind=${2:?phone or tv} out=${3:?folder} newer=${4:?newer apk} vers
 pkg=io.github.n_teddy.netodometer
 mkdir -p "$out"
 work=$(mktemp -d) # the system clears this
-problems=0
-problem() { echo "FAILED: $*"; problems=$((problems + 1)); }
+api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+# Said where GitHub shows it on the run's page. Not on stdout, which some callers read.
+problem() { echo "FAILED: $*" >&2; [[ -n ${GITHUB_ACTIONS:-} ]] && echo "::error title=${GITHUB_JOB:-} $kind API ${api:-}::$*" >&2; echo x >> "$work/problems"; }
 shot() { adb exec-out screencap -p > "$out/$kind-$1.png"; }
 key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.6; done; }
 running() { adb shell pidof $pkg | grep -q '[0-9]' || problem "not running $1"; }
@@ -15,7 +16,7 @@ open() {
   local category=LAUNCHER; [[ $kind == tv ]] && category=LEANBACK_LAUNCHER
   adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.$category -n $pkg/.MainActivity | tr -d '\r' | grep -E 'Error|TotalTime' || true
 }
-echo "Android API $(adb shell getprop ro.build.version.sdk | tr -d '\r'), $(adb shell getprop ro.product.model)"
+echo "Android API $api, $(adb shell getprop ro.product.model)"
 adb logcat -G 8M; adb logcat -c
 echo "Time on the device: $(adb shell date | tr -d '\r')"
 adb install -r "$apk" || { echo "FAILED: install"; exit 1; }
@@ -149,8 +150,8 @@ echo "history before $before, after $after"
 
 adb logcat -d > "$work/log.txt"
 if grep -qE "ANR in $pkg|Background check failed|Process: $pkg|>>> $pkg" "$work/log.txt"; then
-  problem "it crashed, stopped responding or failed in the background"
+  problem "it crashed, stopped responding or failed in the background:%0A$(grep -A12 -E "ANR in $pkg|FATAL EXCEPTION|Background check failed|>>> $pkg" "$work/log.txt" | head -14 | tr -d '\r' | awk '{printf "%s%%0A", $0}')"
   grep -A40 -E "ANR in $pkg|FATAL EXCEPTION|Background check failed|>>> $pkg" "$work/log.txt" | head -120
 fi
 grep -iE "$pkg|mono|dotnet|avalonia" "$work/log.txt" | tail -300 > "$out/$kind-log.txt"
-(( problems == 0 )) && echo PASSED || exit 1
+[[ ! -e $work/problems ]] && echo PASSED || exit 1

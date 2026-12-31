@@ -4,7 +4,7 @@
 set -euo pipefail
 app=${1:?program} out=${2:?folder}
 mkdir -p "$out"; out=$(cd "$out" && pwd)
-fail() { echo "FAILED: $*"; exit 1; }
+fail() { echo "FAILED: $*"; [[ -n ${GITHUB_ACTIONS:-} ]] && echo "::error::$*"; exit 1; }
 total() { "$app" --status | tee /dev/stderr | awk -F'\t' '{r+=$2} END{printf "%d", r}'; }
 received() { # what the system itself says came in on the main connection since it started
   if [[ $(uname) == Darwin ]]; then netstat -ibn -I "$(route -n get default | awk '/interface:/{print $2}')" | awk '/<Link/{print $(NF-4); exit}'
