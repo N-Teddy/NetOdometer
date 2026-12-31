@@ -63,7 +63,11 @@ adb shell cmd jobscheduler run -f $pkg 1; sleep 15
 copy
 query "SELECT n.name, sum(rx), sum(tx) FROM hour_usage h JOIN network n ON n.key=h.network GROUP BY 1; SELECT 'app', app, sum(rx) FROM app_usage GROUP BY 2 ORDER BY 3 DESC LIMIT 6;"
 counted=$(query "SELECT coalesce(sum(rx),0) FROM hour_usage")
-(( counted >= size )) || problem "counted $counted of $size bytes"
+if (( counted < size )); then
+  problem "counted $counted of $size bytes"
+  echo "What Android itself counted:"
+  adb shell "cat /proc/net/dev; ip route get 10.0.2.2; dumpsys connectivity | grep -E 'NetworkAgentInfo|Active default'; dumpsys netstats | head -40" | cut -c1-230
+fi
 if [[ $(query "SELECT count(*) FROM hour_usage WHERE network IN ('android:wifi','android:mobile')") != 0 ]]; then
   # The download ran as Android's own shell, which does next to nothing else.
   shell=$(query "SELECT coalesce(sum(rx),0) FROM app_usage WHERE app='com.android.shell'")
