@@ -45,6 +45,12 @@ public class MainActivity : AvaloniaMainActivity
         DashboardApp.Instance?.OnShown();
     }
 
+    public override void OnWindowFocusChanged(bool hasFocus)
+    {
+        base.OnWindowFocusChanged(hasFocus);
+        if (hasFocus) DashboardApp.StyleSystemBars();
+    }
+
     protected override void OnPause()
     {
         DashboardApp.Instance?.OnHidden();
@@ -88,9 +94,8 @@ public sealed class DashboardApp : SharedApp
             _model.SetVisible(true);
         }
         _view = new(_model, platform);
-        // Avalonia picks these to suit the theme, so put them right after it has.
-        _view.Loaded += (_, _) => Dispatcher.UIThread.Post(LightStatusIcons, DispatcherPriority.Background);
-        _view.ActualThemeVariantChanged += (_, _) => Dispatcher.UIThread.Post(LightStatusIcons, DispatcherPriority.Background);
+        _view.Loaded += (_, _) => StyleSystemBars();
+        _view.ActualThemeVariantChanged += (_, _) => StyleSystemBars();
         return _view;
     }
 
@@ -106,11 +111,12 @@ public sealed class DashboardApp : SharedApp
     }
 
     /// <summary>The top of the dashboard is dark in both themes, so the clock and battery must be light.</summary>
-    private static void LightStatusIcons()
+    internal static void StyleSystemBars() => Dispatcher.UIThread.Post(() => // after Avalonia has set them to suit the theme
     {
-        if (MainActivity.Current?.Window is { DecorView: { } decor } window && AndroidX.Core.View.WindowCompat.GetInsetsController(window, decor) is { } bars)
-            bars.AppearanceLightStatusBars = false;
-    }
+        if (MainActivity.Current?.Window is not { DecorView: { } decor } window) return;
+        if (AndroidX.Core.View.WindowCompat.GetInsetsController(window, decor) is { } bars) bars.AppearanceLightStatusBars = false;
+        if (OperatingSystem.IsAndroidVersionAtLeast(29)) window.NavigationBarContrastEnforced = false; // no grey strip over the page
+    }, DispatcherPriority.Background);
 
     internal void OnHidden() => _model?.SetVisible(false);
 }

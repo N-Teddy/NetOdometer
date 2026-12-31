@@ -47,7 +47,8 @@ if [[ $kind == tv ]]; then
   key 23; sleep 2; shot 6-chosen
   key 4; sleep 1; running "after Back"; shot 7-back
 else
-  adb shell input swipe 500 1500 500 400 300; sleep 2; shot 3-scrolled
+  adb shell input swipe 500 1300 500 700 700; sleep 2; shot 3-scrolled-from-chart
+  adb shell input swipe 500 1500 500 300 700; sleep 2; shot 3-scrolled-further
   adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 4
   running "after turning the screen"; shot 4-turned
   adb shell settings put system user_rotation 0; sleep 2
@@ -57,8 +58,15 @@ echo "== What it recorded"
 key 3; sleep 20
 copy() { for f in usage.db usage.db-wal; do adb exec-out run-as $pkg cat files/$f > "$work/$f"; done; }
 query() { sqlite3 "$work/usage.db" "$1" || problem "couldn't read the history"; }
-adb shell am kill $pkg; sleep 2 # as Android does when it needs the memory
-adb shell pidof $pkg | grep -q '[0-9]' && echo "still in memory"
+# Ends the app the way Android does when it needs the memory. Older versions ignore the first request.
+end() {
+  adb shell am kill $pkg; sleep 2
+  local pid; pid=$(adb shell pidof $pkg | tr -dc 0-9)
+  [[ -n $pid ]] && adb shell run-as $pkg kill -9 "$pid" && sleep 1
+  adb shell pidof $pkg | grep -q '[0-9]' && problem "couldn't close the app, so the rest proves little"
+}
+adb shell dumpsys netstats --poll >/dev/null # Android 7 brings its records up to date only now and then
+end
 adb shell cmd jobscheduler run -f $pkg 1; sleep 15
 copy
 query "SELECT n.name, sum(rx), sum(tx) FROM hour_usage h JOIN network n ON n.key=h.network GROUP BY 1; SELECT 'app', app, sum(rx) FROM app_usage GROUP BY 2 ORDER BY 3 DESC LIMIT 6;"
@@ -77,7 +85,7 @@ fi
 
 echo "== Limit warning from the background check, with the app closed"
 adb shell pm grant $pkg android.permission.POST_NOTIFICATIONS 2>/dev/null
-adb shell am kill $pkg; sleep 2
+end
 copy
 query "UPDATE network SET monthly_limit=1000000; PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;" >/dev/null
 adb shell "run-as $pkg rm -f files/usage.db-wal files/usage.db-shm"
