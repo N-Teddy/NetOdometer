@@ -40,6 +40,7 @@ Unzip the download and open `NetOdometer.exe`. The first run turns on "Start wit
 
 1. Open the `.apk` file on the device and allow the installation when Android asks.
 2. In NetOdometer, tap **Open settings** and turn on usage access for it.
+3. On Android 7 and 8 only, also allow the phone permission when asked. Those versions show mobile data records only to apps that can tell which SIM they belong to. Without it, NetOdometer counts mobile data itself from then on, which is less exact.
 
 On Android 13 and later the switch can be greyed out for apps from outside the Play Store. If so, open Settings, Apps, NetOdometer, then the three-dot menu, and choose **Allow restricted settings**.
 

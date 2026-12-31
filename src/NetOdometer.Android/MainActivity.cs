@@ -69,7 +69,7 @@ public sealed class DashboardApp : SharedApp
 {
     private MainViewModel? _model;
     private DashboardView? _view;
-    private bool _hadAccess;
+    private (bool Usage, bool Mobile) _access;
 
     internal static DashboardApp? Instance { get; private set; }
 
@@ -88,7 +88,7 @@ public sealed class DashboardApp : SharedApp
         if (_model is null)
         {
             var services = Services.Current;
-            _hadAccess = UsageAccess.IsAllowed(global::Android.App.Application.Context);
+            _access = Access();
             _model = new(services.Source, services.Store, TimeProvider.System, new AndroidAppCatalog(global::Android.App.Application.Context));
             _model.LimitReached += services.Notify;
             _ = _model.StartAsync();
@@ -103,7 +103,7 @@ public sealed class DashboardApp : SharedApp
             _model.SetVisible(true);
         }
         _view = new(_model, platform);
-        _view.Loaded += (_, _) => StyleSystemBars();
+        _view.Loaded += (_, _) => { StyleSystemBars(); AskForSim(); };
         _view.ActualThemeVariantChanged += (_, _) => StyleSystemBars();
         return _view;
     }
@@ -113,10 +113,25 @@ public sealed class DashboardApp : SharedApp
         if (_model is null) return;
         _view?.RefreshAccess();
         _model.SetVisible(true);
-        var access = UsageAccess.IsAllowed(global::Android.App.Application.Context);
+        var access = Access();
         // Access was just switched on, so Android's whole history is readable now.
-        if (access && !_hadAccess) _ = _model.ReimportAsync();
-        _hadAccess = access;
+        if ((access.Usage && !_access.Usage) || (access.Mobile && !_access.Mobile)) _ = _model.ReimportAsync();
+        _access = access;
+        AskForSim();
+    }
+
+    /// <summary>What can be read of Android's own records: anything at all, and mobile data.</summary>
+    private static (bool Usage, bool Mobile) Access()
+    {
+        var context = global::Android.App.Application.Context;
+        var usage = UsageAccess.IsAllowed(context);
+        return (usage, usage && SimAccess.CanReadMobile(context));
+    }
+
+    /// <summary>Comes after usage access, without which it would be of no use.</summary>
+    private void AskForSim()
+    {
+        if (_access.Usage && MainActivity.Current is { } activity) SimAccess.AskOnce(activity, Services.Current.Store);
     }
 
     /// <summary>The top of the dashboard is dark in both themes, so the clock and battery must be light.</summary>

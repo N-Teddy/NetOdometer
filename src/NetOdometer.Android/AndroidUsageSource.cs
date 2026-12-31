@@ -9,7 +9,8 @@ namespace NetOdometer.Droid;
 
 /// <summary>
 /// Reads the usage history Android keeps, once the user allows it. Until then, and for wired connections,
-/// which Android has no public records of, it counts for itself.
+/// which Android has no public records of, it counts for itself. So it does for mobile data on Android 7 and 8
+/// when it may not know the SIM.
 /// </summary>
 internal sealed class AndroidUsageSource : IUsageSource
 {
@@ -30,7 +31,7 @@ internal sealed class AndroidUsageSource : IUsageSource
     {
         (_context, _store) = (context, store);
         _stats = (NetworkStatsManager)context.GetSystemService(Context.NetworkStatsService)!;
-        _counter = new(new Probe(context), store, TimeProvider.System, "", key => key == Wired.Key || !UsageAccess.IsAllowed(context));
+        _counter = new(new Probe(context), store, TimeProvider.System, "", key => key == Wired.Key || !UsageAccess.IsAllowed(context) || (key == Mobile.Key && !SimAccess.CanReadMobile(context)));
     }
 
     public event Action? NetworksChanged { add => _counter.NetworksChanged += value; remove => _counter.NetworksChanged -= value; }
@@ -53,37 +54,43 @@ internal sealed class AndroidUsageSource : IUsageSource
     public Task<IReadOnlyList<HourUsage>> GetHoursAsync(Network network, DateTime fromUtc, DateTime toUtc)
     {
         var hours = new List<HourUsage>();
-        if (TypeOf(network) is { } type)
+        var records = RecordsOf(network);
+        if (records.Count > 0)
         {
             var whole = toUtc - fromUtc > TimeSpan.FromDays(1);
             var recent = DateTime.UtcNow - ExactHours;
             for (var (start, end) = (fromUtc, default(DateTime)); start < toUtc; start = end)
             {
                 end = start.Date.AddDays(1) < toUtc ? start.Date.AddDays(1) : toUtc;
-                if (whole && Total(type, start, end).Total == 0) continue; // spares asking for each hour of an unused day
+                if (whole && Total(records, start, end).Total == 0) continue; // spares asking for each hour of an unused day
                 // Blocks are quicker for the long first import. But they are shared out by guesswork, so never mix
                 // them with hours already recorded: the larger figure of each hour wins, and that would count twice.
                 var exact = start >= recent || _store.GetHours(network.Key, start, end).Count > 0;
-                if (exact) for (var hour = start; hour < end; hour = hour.AddHours(1)) hours.Add(new(hour, Total(type, hour, hour.AddHours(1))));
-                else hours.AddRange(FromBlocks(type, start, end));
+                if (exact) for (var hour = start; hour < end; hour = hour.AddHours(1)) hours.Add(new(hour, Total(records, hour, hour.AddHours(1))));
+                else hours.AddRange(FromBlocks(records, start, end));
             }
         }
         return Task.FromResult<IReadOnlyList<HourUsage>>(hours.Where(h => h.Traffic.Total > 0).ToList());
     }
 
     /// <summary>Everything the device used on one kind of connection. Android has exact figures for whole hours.</summary>
-    private Traffic Total(ConnectivityType type, DateTime fromUtc, DateTime toUtc)
+    private Traffic Total(IReadOnlyList<Records> records, DateTime fromUtc, DateTime toUtc)
     {
-        using var b = _stats.QuerySummaryForDevice(type, null, Millis(fromUtc), Millis(toUtc));
-        return b is null ? default : new(b.RxBytes, b.TxBytes);
+        var sum = default(Traffic);
+        foreach (var r in records)
+        {
+            using var b = _stats.QuerySummaryForDevice(r.Type, r.Subscriber, Millis(fromUtc), Millis(toUtc));
+            if (b is not null) sum += new Traffic(b.RxBytes, b.TxBytes);
+        }
+        return sum;
     }
 
     /// <summary>Android's two-hour blocks, each shared evenly over its hours.</summary>
-    private IEnumerable<HourUsage> FromBlocks(ConnectivityType type, DateTime fromUtc, DateTime toUtc)
+    private IEnumerable<HourUsage> FromBlocks(IReadOnlyList<Records> records, DateTime fromUtc, DateTime toUtc)
     {
         var hours = new SortedDictionary<DateTime, Traffic>();
         // Android leaves out blocks that are only partly inside the range, so ask for whole ones.
-        foreach (var b in Read(() => _stats.QueryDetails(type, null, Millis(BlockStart(fromUtc)), Millis(BlockStart(toUtc.Add(Block).AddTicks(-1))))))
+        foreach (var b in records.SelectMany(r => Read(() => _stats.QueryDetails(r.Type, r.Subscriber, Millis(BlockStart(fromUtc)), Millis(BlockStart(toUtc.Add(Block).AddTicks(-1)))))))
         {
             var start = FromMillis(b.Start);
             var count = Math.Max(1, (int)Math.Round((FromMillis(b.End) - start).TotalHours));
@@ -105,8 +112,9 @@ internal sealed class AndroidUsageSource : IUsageSource
         var (from, to) = (clock.LocalMidnightUtc(day), clock.LocalMidnightUtc(day.AddDays(1)));
         // Apps are only recorded in blocks. While midnight lies inside the current one, Android would add all of it to
         // both days. Wait for it to end, which is at most two hours, and Android divides it.
-        if (TypeOf(network) is not { } type || IsInsideCurrentBlock(from) || IsInsideCurrentBlock(to)) return Task.FromResult<IReadOnlyList<AppUsage>>([]);
-        return Task.FromResult<IReadOnlyList<AppUsage>>(Read(() => _stats.QuerySummary(type, null, Millis(from), Millis(to)))
+        var records = RecordsOf(network);
+        if (records.Count == 0 || IsInsideCurrentBlock(from) || IsInsideCurrentBlock(to)) return Task.FromResult<IReadOnlyList<AppUsage>>([]);
+        return Task.FromResult<IReadOnlyList<AppUsage>>(records.SelectMany(r => Read(() => _stats.QuerySummary(r.Type, r.Subscriber, Millis(from), Millis(to))))
             .GroupBy(b => AppId(b.Uid))
             .Select(g => new AppUsage(g.Key, g.Aggregate(default(Traffic), (sum, b) => sum + b.Traffic)))
             .Where(a => a.Traffic.Total > 0).ToList());
@@ -115,11 +123,15 @@ internal sealed class AndroidUsageSource : IUsageSource
     private static DateTime BlockStart(DateTime utc) => new(utc.Ticks - utc.Ticks % Block.Ticks, DateTimeKind.Utc);
     private static bool IsInsideCurrentBlock(DateTime utc) => utc <= DateTime.UtcNow && BlockStart(utc) == BlockStart(DateTime.UtcNow) && BlockStart(utc) != utc;
 
-    private ConnectivityType? TypeOf(Network network) =>
-        !UsageAccess.IsAllowed(_context) ? null
-        : network.Key == WiFi.Key ? ConnectivityType.Wifi
-        : network.Key == Mobile.Key ? ConnectivityType.Mobile
-        : null;
+    /// <summary>One set of records Android keeps: a kind of connection, and for mobile data which SIM.</summary>
+    private readonly record struct Records(ConnectivityType Type, string? Subscriber);
+
+    /// <summary>Where Android keeps a network's records. Empty if there are none, or none this app may read.</summary>
+    private IReadOnlyList<Records> RecordsOf(Network network) =>
+        !UsageAccess.IsAllowed(_context) ? []
+        : network.Key == WiFi.Key ? [new(ConnectivityType.Wifi, null)]
+        : network.Key == Mobile.Key ? SimAccess.Subscribers(_context).Select(s => new Records(ConnectivityType.Mobile, s)).ToList()
+        : [];
 
     private static List<(int Uid, long Start, long End, Traffic Traffic)> Read(Func<NetworkStats?> query)
     {

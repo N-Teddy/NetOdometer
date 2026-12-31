@@ -6,6 +6,9 @@
   <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
   <!-- Whether the device is on Wi-Fi, mobile data or a cable. -->
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <!-- Android 7 and 8 only give out mobile data records by SIM. Later versions never ask for this. -->
+  <uses-permission android:name="android.permission.READ_PHONE_STATE" android:maxSdkVersion="27" />
+  <uses-feature android:name="android.hardware.telephony" android:required="false" />
   <!-- Only for looking for a new version on GitHub, and installing it when the user asks. -->
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

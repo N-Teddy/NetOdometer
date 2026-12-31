@@ -28,6 +28,22 @@ open() {
   local category=LAUNCHER; [[ $kind == tv ]] && category=LEANBACK_LAUNCHER
   adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.$category -n $pkg/.MainActivity | tr -d '\r' | grep -E 'Error|TotalTime' || true
 }
+# press <words> [end of the package name] [screenshot]: presses a button, once it is on the screen.
+press() {
+  local spot left top right bottom
+  for _ in $(seq 10); do
+    adb shell uiautomator dump /sdcard/screen.xml >/dev/null 2>&1
+    spot=$(adb shell cat /sdcard/screen.xml 2>/dev/null | tr '>' '\n' | grep -iE "text=\"($1)\"" | grep "package=\"[^\"]*${2:-}" | grep -oE 'bounds="[^"]*"' | tail -1 | tr -c '0-9\n' ' ')
+    [[ -n $spot ]] && break
+    sleep 3
+  done
+  [[ -n $spot ]] || return 1
+  [[ -n ${3:-} ]] && shot "$3"
+  read -r left top right bottom <<< "$spot"
+  adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
+}
+# Fetches the file and says how many bytes arrived. 10.0.2.2 is this computer, as the emulator sees it.
+download() { timeout 120 adb shell "printf 'GET /$1 HTTP/1.0\r\n\r\n' | nc 10.0.2.2 8000 | wc -c" | tr -dc 0-9; }
 echo "Android API $api, $(adb shell getprop ro.product.model)"
 adb logcat -G 8M; adb logcat -c
 echo "Time on the device: $(adb shell date | tr -d '\r')"
@@ -41,14 +57,18 @@ part "Usage access allowed while the app is in the background"
 key 3
 adb shell appops set $pkg GET_USAGE_STATS allow
 sleep 2; open; sleep 14; running "after access was allowed"; shot 2-with-access
+if [[ $kind == phone ]] && (( api < 28 )); then # these need the phone permission to read mobile data records
+  press Continue "" 2-phone-explained || problem "it didn't explain the phone permission"
+  press Allow packageinstaller 2-phone-permission || problem "Android didn't ask for the phone permission"
+  sleep 6; running "after the phone permission"
+fi
 [[ $kind == phone ]] && { key 4; sleep 2; shot 2a-walkthrough-left; running "after leaving the walkthrough"; } # on a TV this is left to the remote, below
 
 part "A 60 MB download on the device"
 head -c 60000000 /dev/urandom > "$work/blob"
 python3 -m http.server 8000 --directory "$work" >/dev/null 2>&1 & server=$!
 sleep 1
-# 10.0.2.2 is this computer, as the emulator sees it.
-size=$(timeout 120 adb shell "printf 'GET /blob HTTP/1.0\r\n\r\n' | nc 10.0.2.2 8000 | wc -c" | tr -dc 0-9)
+size=$(download blob)
 echo "downloaded ${size:=0} bytes"
 (( size >= 60000000 )) || problem "the download didn't work, so the figures below prove nothing"
 sleep 14; shot 2b-after-download; idle "after the download"
@@ -112,7 +132,7 @@ if (( $(query "SELECT coalesce(sum(rx),0) FROM hour_usage WHERE network IN ('and
 fi
 
 part "A second download"
-timeout 120 adb shell "printf 'GET /blob HTTP/1.0\r\n\r\n' | nc 10.0.2.2 8000 | wc -c"
+download blob; echo
 adb shell dumpsys netstats --poll >/dev/null
 end; adb shell cmd jobscheduler run -f $pkg 1; sleep 15; copy
 # Android files traffic in blocks of two hours, so what matters here is how far into one this runs.
@@ -121,6 +141,30 @@ query "SELECT datetime(hour_utc,'unixepoch'), network, rx FROM hour_usage ORDER 
 later=$(query "SELECT coalesce(sum(rx),0) FROM hour_usage")
 compare "$later"
 (( later >= counted + size )) || problem "the second download is missing"
+
+if [[ $kind == phone ]]; then
+  part "Mobile data, with Wi-Fi off"
+  head -c 20000000 "$work/blob" > "$work/small"
+  adb shell svc wifi disable; sleep 10
+  mobile() { query "SELECT coalesce(sum(rx),0) FROM hour_usage WHERE network='android:mobile'"; }
+  background() { adb shell dumpsys netstats --poll >/dev/null; end; adb shell cmd jobscheduler run -f $pkg 1; sleep 15; copy; }
+  over_mobile() { # what it says about a download over mobile data, checked in the background
+    local before got after
+    background; before=$(mobile); got=$(download small); background; after=$(mobile)
+    echo "$1: downloaded ${got:=0}, recorded $((after - before)) as mobile data"
+    (( got >= 20000000 )) || problem "the mobile download didn't work"
+    (( after - before >= got && after - before <= got + got / 10 )) || problem "$1: recorded $((after - before)) of $got bytes of mobile data"
+  }
+  over_mobile "From Android's records"
+  shell=$(query "SELECT coalesce(sum(rx),0) FROM app_usage WHERE app='com.android.shell' AND network='android:mobile'")
+  (( shell >= 20000000 )) || problem "the app that used mobile data is down for $shell bytes"
+  if (( api < 28 )); then
+    adb shell pm revoke $pkg android.permission.READ_PHONE_STATE
+    over_mobile "Without the phone permission"
+    adb shell pm grant $pkg android.permission.READ_PHONE_STATE
+  fi
+  adb shell svc wifi enable; sleep 12
+fi
 kill $server
 
 part "Limit warning from the background check, with the app closed"
@@ -142,17 +186,8 @@ bash checks/serve-update.sh "$newer" "$version" http://10.0.2.2:8000 >/dev/null 
 sleep 1
 adb shell am start -W -f 0x10008000 -n $pkg/.MainActivity --ez update-now true >/dev/null
 sleep 5; shot 8-update-offered
-for _ in $(seq 12); do
-  sleep 4
-  adb shell uiautomator dump /sdcard/screen.xml >/dev/null 2>&1
-  spot=$(adb shell cat /sdcard/screen.xml 2>/dev/null | tr '>' '\n' | grep -iE 'text="(update|install)"' | grep 'package="[^"]*packageinstaller' | grep -oE 'bounds="[^"]*"' | tail -1 | tr -c '0-9\n' ' ')
-  [[ -n $spot ]] && break
-done
-shot 9-android-asks
-if [[ -n $spot ]]; then
-  read -r left top right bottom <<< "$spot"
-  adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2)); sleep 25
-else problem "Android's question didn't appear"; fi
+press "update|install" packageinstaller 9-android-asks || problem "Android's question didn't appear"
+sleep 25
 kill $server
 adb shell dumpsys package $pkg | grep versionName | sort -u
 adb shell dumpsys package $pkg | grep -q "versionName=$version" || problem "it was not updated"

@@ -136,6 +136,7 @@ jobs:
         include:
           - { name: phone, kind: phone, api: 34, target: google_apis, arch: x86_64, profile: pixel_6 }
           - { name: old-phone, kind: phone, api: 24, target: default, arch: x86_64, profile: pixel }
+          - { name: phone-9, kind: phone, api: 28, target: default, arch: x86_64, profile: pixel }
           - { name: tv, kind: tv, api: 34, target: android-tv, arch: x86, profile: tv_1080p }
     runs-on: ubuntu-latest
     timeout-minutes: 30
