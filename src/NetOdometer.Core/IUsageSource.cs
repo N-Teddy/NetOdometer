@@ -25,6 +25,9 @@ public interface IUsageSource
 
     /// <summary>Why there are no per-program figures here, or null when there are.</summary>
     string? ProgramsNote => null;
+
+    /// <summary>What this system calls programs, in the plural.</summary>
+    string ProgramWord => "programs";
 }
 
 /// <summary>Finds a program's real name and icon. The icon is whatever image type the app's UI uses.</summary>

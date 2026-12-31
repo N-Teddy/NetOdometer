@@ -1,0 +1,128 @@
+using Android;
+using Android.App;
+using Android.Content;
+using Android.Content.PM;
+using Android.Content.Res;
+using Android.OS;
+using Android.Runtime;
+using Avalonia;
+using Avalonia.Android;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Styling;
+using NetOdometer.Core;
+using NetOdometer.Shared;
+
+namespace NetOdometer.Droid;
+
+[Application]
+public class AndroidApp : AvaloniaAndroidApplication<DashboardApp>
+{
+    protected AndroidApp(nint handle, JniHandleOwnership transfer) : base(handle, transfer) { }
+}
+
+[Activity(Name = "io.github.n_teddy.netodometer.MainActivity", Label = "NetOdometer", Theme = "@style/AppTheme", MainLauncher = true, Exported = true, LaunchMode = LaunchMode.SingleTask,
+    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.SmallestScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.UiMode | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation | ConfigChanges.Density)]
+[IntentFilter([Intent.ActionMain], Categories = [Intent.CategoryLeanbackLauncher])]
+public class MainActivity : AvaloniaMainActivity
+{
+    internal static MainActivity? Current { get; private set; }
+
+    protected override void OnCreate(Bundle? savedInstanceState)
+    {
+        Current = this;
+        base.OnCreate(savedInstanceState);
+        CheckJob.Schedule(this);
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        DashboardApp.Instance?.OnShown();
+    }
+
+    protected override void OnPause()
+    {
+        DashboardApp.Instance?.OnHidden();
+        base.OnPause();
+    }
+
+    protected override void OnDestroy()
+    {
+        if (Current == this) Current = null;
+        base.OnDestroy();
+    }
+}
+
+public sealed class DashboardApp : SharedApp
+{
+    private MainViewModel? _model;
+    private DashboardView? _view;
+    private bool _hadAccess;
+
+    internal static DashboardApp? Instance { get; private set; }
+
+    public override void OnFrameworkInitializationCompleted()
+    {
+        Instance = this;
+        var platform = new AndroidPlatform(global::Android.App.Application.Context);
+        // A dark picture is easier on the eyes in a living room.
+        if (platform.IsTv) RequestedThemeVariant = ThemeVariant.Dark;
+        if (ApplicationLifetime is IActivityApplicationLifetime activity) activity.MainViewFactory = () => CreateView(platform);
+        base.OnFrameworkInitializationCompleted();
+    }
+
+    private DashboardView CreateView(AndroidPlatform platform)
+    {
+        if (_model is null)
+        {
+            var services = Services.Current;
+            _hadAccess = UsageAccess.IsAllowed(global::Android.App.Application.Context);
+            _model = new(services.Source, services.Store, TimeProvider.System, new AndroidAppCatalog(global::Android.App.Application.Context));
+            _model.LimitReached += services.Notify;
+            _ = _model.StartAsync();
+            _model.SetVisible(true);
+        }
+        return _view = new(_model, platform);
+    }
+
+    internal void OnShown()
+    {
+        if (_model is null) return;
+        _view?.RefreshAccess();
+        _model.SetVisible(true);
+        var access = UsageAccess.IsAllowed(global::Android.App.Application.Context);
+        // Access was just switched on, so Android's whole history is readable now.
+        if (access && !_hadAccess) _ = _model.ReimportAsync();
+        _hadAccess = access;
+    }
+
+    internal void OnHidden() => _model?.SetVisible(false);
+}
+
+internal sealed class AndroidPlatform(Context context) : PlatformServices
+{
+    public override bool IsTv { get; } =
+        ((UiModeManager)context.GetSystemService(Context.UiModeService)!).CurrentModeType == UiMode.TypeTelevision
+        || context.PackageManager!.HasSystemFeature(PackageManager.FeatureLeanback);
+
+    public override string About => (IsTv ? "Figures cover this TV only" : "Figures cover this device only")
+        + ", for everything it sent and received. Android doesn't tell apps the names of Wi-Fi networks without your location, so all Wi-Fi is counted together.";
+
+    public override AccessRequest? GetAccessRequest()
+    {
+        if (UsageAccess.IsAllowed(context)) return null;
+        var text = "Android already keeps records of past usage and of each app, but only shows them to apps you allow. In the next screen, choose NetOdometer and turn it on. Until then it counts from now, without apps.";
+        if (IsTv) text += $"\n\nIf your TV has no such screen, connect a computer with adb and run:\nadb shell appops set {context.PackageName} GET_USAGE_STATS allow";
+        return new("Allow usage access", text, "Open settings", () =>
+        {
+            if (!UsageAccess.OpenSettings(MainActivity.Current ?? context))
+                global::Android.Widget.Toast.MakeText(context, "This device has no usage access screen.", global::Android.Widget.ToastLength.Long)!.Show();
+        });
+    }
+
+    public override void LimitSaved()
+    {
+        if (OperatingSystem.IsAndroidVersionAtLeast(33) && context.CheckSelfPermission(Manifest.Permission.PostNotifications) != Permission.Granted)
+            MainActivity.Current?.RequestPermissions([Manifest.Permission.PostNotifications], 1);
+    }
+}

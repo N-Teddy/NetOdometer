@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <!-- Usage records. The user has to allow this one in Settings. -->
+  <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+  <!-- Names and icons of the apps in those records. -->
+  <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+  <!-- Whether the device is on Wi-Fi, mobile data or a cable. There is no internet permission: the app sends nothing. -->
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <!-- Limit warnings, and checking them after a restart. -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- Needed for TVs, which have no touchscreen. -->
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+  <uses-feature android:name="android.software.leanback" android:required="false" />
+  <application android:label="NetOdometer" android:icon="@mipmap/icon" android:banner="@drawable/banner" android:allowBackup="false" />
+</manifest>

@@ -93,6 +93,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public IReadOnlyList<UsageRow> AppRows { get; private set => Set(ref field, value); } = [];
     public bool ShowAllApps { get; private set; }
     public string? MoreAppsText { get; private set => Set(ref field, value); }
+    public string ProgramsTitle => char.ToUpperInvariant(_source.ProgramWord[0]) + _source.ProgramWord[1..];
     /// <summary>Shown in place of the programs list when there is nothing to list.</summary>
     public string? ProgramsNote { get; private set => Set(ref field, value); }
     public string? EmptyText { get; private set => Set(ref field, value); }
@@ -141,6 +142,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         _connected = [];
         _meter.Reset();
+        await SyncAsync();
+    }
+
+    /// <summary>Call when the source can suddenly see more, to read its whole history again.</summary>
+    public async Task ReimportAsync()
+    {
+        try { await Task.Run(_store.ForgetSyncTimes); }
+        catch (Exception e) { Problem = $"Couldn't update the usage history. ({e.Message.Trim()})"; return; }
+        _sync.Restart();
         await SyncAsync();
     }
 
@@ -292,7 +302,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             .Select(n => Row(n.Network.Key, n.Network.Name, n.Traffic, busiest, null, n.Network.Key == key)).ToList();
         AppRows = data.Apps;
         ProgramsNote = data.AppCount > 0 ? null : _source.ProgramsNote;
-        MoreAppsText = data.AppCount <= ProgramsShownAtFirst ? null : all ? "Show fewer programs" : $"Show all {data.AppCount} programs";
+        MoreAppsText = data.AppCount <= ProgramsShownAtFirst ? null : all ? $"Show fewer {_source.ProgramWord}" : $"Show all {data.AppCount} {_source.ProgramWord}";
         EmptyText = data.Total.Total > 0 ? null : !_imported ? "Reading this device's usage records. The first time takes a few seconds." : key is null ? $"No usage recorded {when}." : $"{name} wasn't used {when}.";
         HistoryNote = data.First is { } first && _clock.LocalMidnightUtc(period.Start) < first && period.End > DateOnly.FromDateTime(_clock.ToLocal(first))
             ? $"Records start on {_clock.ToLocal(first):d MMMM yyyy}." : null;

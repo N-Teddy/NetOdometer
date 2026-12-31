@@ -78,6 +78,16 @@ public class CounterUsageSourceTests
     }
 
     [Fact]
+    public async Task Networks_recorded_elsewhere_are_followed_but_not_counted()
+    {
+        var source = new CounterUsageSource(_probe, _store, Clock(Now), "none", key => key == Office.Key);
+        _probe.Set(Home, 0); await source.PrepareAsync();
+        _probe.Set(Office, 100); await source.PrepareAsync(); // moved while on Home, which something else records
+        _probe.Set(Office, 107); await source.PrepareAsync();
+        Assert.Equal(7, Total());
+    }
+
+    [Fact]
     public async Task A_cable_plugged_in_later_starts_from_its_first_reading_and_survives_unplugging()
     {
         var wired = new Network("ethernet:eth0", "Wired", NetworkKind.Ethernet);

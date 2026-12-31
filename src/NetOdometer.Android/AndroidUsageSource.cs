@@ -1,0 +1,141 @@
+using Android.App.Usage;
+using Android.Content;
+using Android.Net;
+using Android.Provider;
+using NetOdometer.Core;
+
+namespace NetOdometer.Droid;
+
+/// <summary>
+/// Reads the usage history Android keeps, once the user allows it. Until then, and for wired connections,
+/// which Android has no public records of, it counts for itself.
+/// </summary>
+internal sealed class AndroidUsageSource : IUsageSource
+{
+    public static readonly Network WiFi = new("android:wifi", "Wi-Fi", NetworkKind.WiFi);
+    public static readonly Network Mobile = new("android:mobile", "Mobile data", NetworkKind.Mobile);
+    public static readonly Network Wired = new("android:ethernet", "Ethernet", NetworkKind.Ethernet);
+
+    private const int RemovedApps = -4, Tethering = -5, System = 1000;
+
+    private readonly Context _context;
+    private readonly NetworkStatsManager _stats;
+    private readonly CounterUsageSource _counter;
+
+    public AndroidUsageSource(Context context, UsageStore store)
+    {
+        _context = context;
+        _stats = (NetworkStatsManager)context.GetSystemService(Context.NetworkStatsService)!;
+        _counter = new(new Probe(context), store, TimeProvider.System, "", key => key == Wired.Key || !UsageAccess.IsAllowed(context));
+    }
+
+    public event Action? NetworksChanged { add => _counter.NetworksChanged += value; remove => _counter.NetworksChanged -= value; }
+    public TimeSpan MaxHistory => TimeSpan.FromDays(85);
+    public string ProgramWord => "apps";
+    public string? ProgramsNote => UsageAccess.IsAllowed(_context) ? null : "Allow usage access to see which apps used the data.";
+
+    public Task PrepareAsync() => _counter.PrepareAsync();
+    public CounterReading ReadCounters() => _counter.ReadCounters();
+
+    public IReadOnlyList<(Network Network, bool Connected)> GetNetworks()
+    {
+        var active = _counter.GetNetworks().Select(n => n.Network.Key).ToHashSet();
+        var list = new List<(Network, bool)> { (WiFi, active.Contains(WiFi.Key)) };
+        if (_context.PackageManager!.HasSystemFeature(global::Android.Content.PM.PackageManager.FeatureTelephony)) list.Add((Mobile, active.Contains(Mobile.Key)));
+        if (active.Contains(Wired.Key)) list.Add((Wired, true));
+        return list;
+    }
+
+    public Task<IReadOnlyList<HourUsage>> GetHoursAsync(Network network, DateTime fromUtc, DateTime toUtc)
+    {
+        var hours = new SortedDictionary<DateTime, Traffic>();
+        if (TypeOf(network) is { } type)
+            foreach (var b in Read(() => _stats.QueryDetails(type, null, Millis(fromUtc), Millis(toUtc))))
+            {
+                // Android keeps blocks of an hour or two. Share each evenly over the hours it covers.
+                var (start, end) = (FromMillis(b.Start), FromMillis(b.End));
+                var first = new DateTime(start.Year, start.Month, start.Day, start.Hour, 0, 0, DateTimeKind.Utc);
+                var count = Math.Max(1, (int)Math.Ceiling((end - first).TotalHours));
+                for (var i = 0; i < count; i++)
+                {
+                    var hour = first.AddHours(i);
+                    if (hour < fromUtc || hour >= toUtc) continue;
+                    // The first hour takes what does not divide, so nothing is lost to rounding.
+                    var share = new Traffic(b.Traffic.Received / count + (i == 0 ? b.Traffic.Received % count : 0), b.Traffic.Sent / count + (i == 0 ? b.Traffic.Sent % count : 0));
+                    hours[hour] = hours.GetValueOrDefault(hour) + share;
+                }
+            }
+        return Task.FromResult<IReadOnlyList<HourUsage>>(hours.Where(h => h.Value.Total > 0).Select(h => new HourUsage(h.Key, h.Value)).ToList());
+    }
+
+    public Task<IReadOnlyList<AppUsage>> GetAppsAsync(Network network, DateOnly day)
+    {
+        if (TypeOf(network) is not { } type) return Task.FromResult<IReadOnlyList<AppUsage>>([]);
+        var clock = TimeProvider.System;
+        var (from, to) = (clock.LocalMidnightUtc(day), clock.LocalMidnightUtc(day.AddDays(1)));
+        return Task.FromResult<IReadOnlyList<AppUsage>>(Read(() => _stats.QuerySummary(type, null, Millis(from), Millis(to)))
+            .GroupBy(b => AppId(b.Uid))
+            .Select(g => new AppUsage(g.Key, g.Aggregate(default(Traffic), (sum, b) => sum + b.Traffic)))
+            .Where(a => a.Traffic.Total > 0).ToList());
+    }
+
+    private ConnectivityType? TypeOf(Network network) =>
+        !UsageAccess.IsAllowed(_context) ? null
+        : network.Key == WiFi.Key ? ConnectivityType.Wifi
+        : network.Key == Mobile.Key ? ConnectivityType.Mobile
+        : null;
+
+    private static List<(int Uid, long Start, long End, Traffic Traffic)> Read(Func<NetworkStats?> query)
+    {
+        var rows = new List<(int, long, long, Traffic)>();
+        using var stats = query();
+        if (stats is null) return rows;
+        using var bucket = new NetworkStats.Bucket();
+        while (stats.HasNextBucket && stats.GetNextBucket(bucket))
+            rows.Add((bucket.Uid, bucket.StartTimeStamp, bucket.EndTimeStamp, new(bucket.RxBytes, bucket.TxBytes)));
+        stats.Close();
+        return rows;
+    }
+
+    private string AppId(int uid) => uid switch
+    {
+        RemovedApps => AndroidAppCatalog.Removed,
+        Tethering => AndroidAppCatalog.Tethering,
+        < System => "System",
+        System => "System",
+        _ => _context.PackageManager!.GetPackagesForUid(uid)?.Order(StringComparer.Ordinal).FirstOrDefault() ?? AndroidAppCatalog.Removed,
+    };
+
+    private static long Millis(DateTime utc) => new DateTimeOffset(utc, TimeSpan.Zero).ToUnixTimeMilliseconds();
+    private static DateTime FromMillis(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime;
+
+    /// <summary>The device's total byte counters, credited to whichever connection is in use.</summary>
+    private sealed class Probe : IAdapterProbe
+    {
+        private readonly ConnectivityManager _connectivity;
+
+        public Probe(Context context)
+        {
+            _connectivity = (ConnectivityManager)context.GetSystemService(Context.ConnectivityService)!;
+            BootId = Settings.Global.GetInt(context.ContentResolver, Settings.Global.BootCount, 0).ToString(global::System.Globalization.CultureInfo.InvariantCulture);
+            _connectivity.RegisterDefaultNetworkCallback(new Callback(() => NetworksChanged?.Invoke()));
+        }
+
+        public event Action? NetworksChanged;
+        public string BootId { get; }
+
+        public IReadOnlyList<AdapterReading> Read()
+        {
+            if (_connectivity.ActiveNetwork is not { } active || _connectivity.GetNetworkCapabilities(active) is not { } can) return [];
+            var network = can.HasTransport(TransportType.Wifi) ? WiFi : can.HasTransport(TransportType.Ethernet) ? Wired : can.HasTransport(TransportType.Cellular) ? Mobile : null;
+            var (received, sent) = (TrafficStats.TotalRxBytes, TrafficStats.TotalTxBytes);
+            return network is null || received < 0 || sent < 0 ? [] : [new("device", network, new(received, sent))];
+        }
+
+        private sealed class Callback(Action changed) : ConnectivityManager.NetworkCallback
+        {
+            public override void OnAvailable(global::Android.Net.Network network) => changed();
+            public override void OnLost(global::Android.Net.Network network) => changed();
+        }
+    }
+}

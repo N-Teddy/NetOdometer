@@ -1,0 +1,45 @@
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="NetOdometer.Shared.SharedApp" Name="NetOdometer">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="Page" Color="#F2F6F6" />
+                    <SolidColorBrush x:Key="Raised" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="Hover" Color="#E3ECED" />
+                    <SolidColorBrush x:Key="Line" Color="#D3DFE0" />
+                    <SolidColorBrush x:Key="Ink" Color="#10242A" />
+                    <SolidColorBrush x:Key="Muted" Color="#4C6167" />
+                    <SolidColorBrush x:Key="Download" Color="#0083A3" />
+                    <SolidColorBrush x:Key="Upload" Color="#D26A12" />
+                    <SolidColorBrush x:Key="Tile" Color="#D5E4E6" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="Page" Color="#0F1D21" />
+                    <SolidColorBrush x:Key="Raised" Color="#1A2D33" />
+                    <SolidColorBrush x:Key="Hover" Color="#182A2F" />
+                    <SolidColorBrush x:Key="Line" Color="#263B41" />
+                    <SolidColorBrush x:Key="Ink" Color="#E8F0F1" />
+                    <SolidColorBrush x:Key="Muted" Color="#95ABB0" />
+                    <SolidColorBrush x:Key="Download" Color="#1F9BA6" />
+                    <SolidColorBrush x:Key="Upload" Color="#D97B26" />
+                    <SolidColorBrush x:Key="Tile" Color="#21393F" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+            <!-- The instrument panel looks the same in both themes. -->
+            <SolidColorBrush x:Key="Panel" Color="#12343B" />
+            <SolidColorBrush x:Key="PanelHover" Color="#1D464F" />
+            <SolidColorBrush x:Key="PanelLine" Color="#2F5962" />
+            <SolidColorBrush x:Key="PanelInk" Color="#F3EFE2" />
+            <SolidColorBrush x:Key="PanelMuted" Color="#A6C1C6" />
+            <SolidColorBrush x:Key="PanelDownload" Color="#1F9BA6" />
+            <SolidColorBrush x:Key="PanelUpload" Color="#D97B26" />
+            <SolidColorBrush x:Key="Warning" Color="#F2C037" />
+            <SolidColorBrush x:Key="Critical" Color="#FF7A6B" />
+            <FontFamily x:Key="AppFont">avares://NetOdometer.Shared/Assets/Fonts#Barlow</FontFamily>
+        </ResourceDictionary>
+    </Application.Resources>
+    <Application.Styles>
+        <FluentTheme />
+        <StyleInclude Source="avares://NetOdometer.Shared/Styles.axaml" />
+    </Application.Styles>
+</Application>

@@ -18,7 +18,8 @@ public interface IAdapterProbe
 /// Builds a usage history on systems that keep none, by recording how far the adapters' counters have moved
 /// between syncs. Traffic from before the app was installed can't be known.
 /// </summary>
-public sealed class CounterUsageSource(IAdapterProbe probe, UsageStore store, TimeProvider clock, string programsNote) : IUsageSource
+/// <param name="records">Which networks to record. The others are still followed, so switching between them stays exact.</param>
+public sealed class CounterUsageSource(IAdapterProbe probe, UsageStore store, TimeProvider clock, string programsNote, Func<string, bool>? records = null) : IUsageSource
 {
     private const string StateName = "counters";
     private readonly Lock _gate = new();
@@ -63,7 +64,7 @@ public sealed class CounterUsageSource(IAdapterProbe probe, UsageStore store, Ti
             }
             store.AddTraffic(added, UsageSync.FloorHour(clock.GetUtcNow().UtcDateTime), StateName, JsonSerializer.Serialize(new State(boot, adapters)));
 
-            void Add(string network, Traffic t) { if (t.Total > 0) added.Add((network, t)); }
+            void Add(string network, Traffic t) { if (t.Total > 0 && records?.Invoke(network) != false) added.Add((network, t)); }
         }
         return Task.CompletedTask;
     }

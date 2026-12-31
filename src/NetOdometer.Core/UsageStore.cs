@@ -33,6 +33,9 @@ public sealed class UsageStore : IDisposable
         Query("SELECT synced_utc FROM network WHERE key=$k AND synced_utc IS NOT NULL", r => FromUnix(r.GetInt64(0)), ("$k", network))
             .Select(d => (DateTime?)d).FirstOrDefault();
 
+    /// <summary>Makes the next sync read as far back as the source goes. Nothing recorded is lost.</summary>
+    public void ForgetSyncTimes() => Execute("UPDATE network SET synced_utc=NULL");
+
     /// <summary>
     /// Saves one sync of a network in a single transaction. A past hour or day can only gain traffic, so the
     /// larger figure wins: this makes repeats harmless and keeps history after Windows prunes its own copy.

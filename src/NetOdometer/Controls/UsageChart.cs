@@ -70,7 +70,7 @@ public sealed class UsageChart : FrameworkElement
         {
             var y = Math.Round(bottom - tick / max * plot) + 0.5;
             dc.DrawLine(new Pen(LineBrush, 1), new(AxisWidth, y), new(ActualWidth, y));
-            var text = Text(tick == 0 ? "0" : TickLabel(tick), 12, MutedBrush, dpi);
+            var text = Text(tick == 0 ? "0" : ByteText.Axis(tick), 12, MutedBrush, dpi);
             dc.DrawText(text, new(AxisWidth - 10 - text.Width, y - text.Height / 2));
         }
 
@@ -138,14 +138,6 @@ public sealed class UsageChart : FrameworkElement
             dc.DrawText(value, new(x + w - pad - value.Width, y));
             y += line;
         }
-    }
-
-    private static string TickLabel(double bytes)
-    {
-        string[] units = ["B", "kB", "MB", "GB", "TB", "PB"];
-        var u = 0;
-        while (bytes >= 1000 && u < units.Length - 1) { bytes /= 1000; u++; }
-        return $"{bytes.ToString("0.##", CultureInfo.CurrentCulture)} {units[u]}";
     }
 
     private static FormattedText Text(string s, double size, Brush? brush, double dpi, FontWeight? weight = null) =>

@@ -19,6 +19,14 @@ public static class ByteText
 
     public static string Speed(double bytesPerSecond, CultureInfo? culture = null) => Size(bytesPerSecond, culture) + "/s";
 
+    /// <summary>A round axis value without trailing zeros, such as "2.5 GB".</summary>
+    public static string Axis(double bytes, CultureInfo? culture = null)
+    {
+        var unit = 0;
+        while (bytes >= 1000 && unit < Units.Length - 1) { bytes /= 1000; unit++; }
+        return $"{bytes.ToString("0.##", culture ?? CultureInfo.CurrentCulture)} {Units[unit]}";
+    }
+
     /// <summary>Reads a limit typed in GB. Returns false for anything that is not a positive, sensible number.</summary>
     public static bool TryParseGB(string text, out long bytes, CultureInfo? culture = null)
     {

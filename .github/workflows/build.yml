@@ -1,17 +1,139 @@
 name: Build
 on:
   push:
-    branches: [main]
+    branches: ['**', '!ci-output']
+    tags: ['v*']
   pull_request:
 permissions:
   contents: read
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+defaults:
+  run:
+    shell: bash
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
+        with: { dotnet-version: 10.0.x }
       - run: dotnet build NetOdometer.slnx -c Release
       - run: dotnet test --project tests/NetOdometer.Tests -c Release --no-build
+      - name: Package
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          dotnet publish src/NetOdometer -c Release -r win-x64 --self-contained -p:DebugType=none -o artifacts/NetOdometer
+          mkdir -p artifacts/downloads && cd artifacts && 7z a "downloads/NetOdometer-$version-windows-x64.zip" NetOdometer > /dev/null
+      - uses: actions/upload-artifact@v4
+        with: { name: download-windows, path: artifacts/downloads }
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: linux-x64, os: ubuntu-latest }
+          - { rid: linux-arm64, os: ubuntu-24.04-arm }
+          - { rid: osx-arm64, os: macos-latest }
+          - { rid: osx-x64, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: mkdir -p out && bash packaging/desktop.sh ${{ matrix.rid }} 2>&1 | tee out/build.txt
+      - run: dotnet test --project tests/NetOdometer.Tests -c Release 2>&1 | tee out/tests.txt
+      - run: dotnet test --project tests/NetOdometer.UiTests -c Release 2>&1 | tee out/screen-tests.txt
+      - name: Use the published app
+        run: |
+          if [[ $RUNNER_OS == Linux ]]; then
+            sudo apt-get update -qq && sudo apt-get install -yqq xvfb desktop-file-utils libsm6 libice6 fontconfig > /dev/null
+            bash artifacts/${{ matrix.rid }}/netodometer/install.sh
+            desktop-file-validate ~/.local/share/applications/netodometer.desktop
+            xvfb-run -a -s "-screen 0 1280x1024x24" bash checks/desktop.sh ~/.local/bin/netodometer out 2>&1 | tee out/checks.txt
+          else
+            bash checks/desktop.sh artifacts/${{ matrix.rid }}/NetOdometer.app/Contents/MacOS/netodometer out 2>&1 | tee out/checks.txt
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "checks-${{ matrix.rid }}", path: out }
+      - uses: actions/upload-artifact@v4
+        with: { name: "download-${{ matrix.rid }}", path: artifacts/downloads }
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet workload install android
+      - name: Build for phones and TVs
+        run: |
+          mkdir -p out artifacts/downloads artifacts/emulator
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          dotnet publish src/NetOdometer.Android -c Release -o artifacts/apk 2>&1 | tee out/build.txt
+          cp artifacts/apk/*-Signed.apk "artifacts/downloads/NetOdometer-$version-android.apk"
+      - name: Build for the emulators
+        run: |
+          dotnet publish src/NetOdometer.Android -c Release '-p:RuntimeIdentifiers="android-x64;android-x86"' -o artifacts/apk-emulator 2>&1 | tee out/build-emulator.txt
+          cp artifacts/apk-emulator/*-Signed.apk artifacts/emulator/app.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: checks-android-build, path: out }
+      - uses: actions/upload-artifact@v4
+        with: { name: download-android, path: artifacts/downloads }
+      - uses: actions/upload-artifact@v4
+        with: { name: emulator-apk, path: artifacts/emulator }
+
+  android-devices:
+    needs: android
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: phone, kind: phone, api: 34, target: google_apis, arch: x86_64, profile: pixel_6 }
+          - { name: old-phone, kind: phone, api: 24, target: default, arch: x86_64, profile: pixel }
+          - { name: tv, kind: tv, api: 34, target: android-tv, arch: x86, profile: tv_1080p }
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: emulator-apk, path: apk }
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          mkdir -p out
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash -c 'set -o pipefail; bash checks/android.sh apk/app.apk ${{ matrix.kind }} out 2>&1 | tee out/checks.txt'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "checks-${{ matrix.name }}", path: out }
+
+  # TEMPORARY while this branch is being built: puts pictures and logs where they can be read without signing in.
+  report:
+    if: always() && github.ref == 'refs/heads/cross-platform'
+    needs: [desktop, android, android-devices]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: git worktree add --orphan -b ci-output ../report
+      - uses: actions/download-artifact@v4
+        with: { pattern: checks-*, path: downloaded }
+      - run: |
+          cp -r downloaded/. ../report/ && cd ../report
+          git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add . && git commit -qm "Checks for ${{ github.sha }}" && git push -f origin ci-output

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Runs the published app on a real system: does it count a known download, open, start at login and stay single?
+# Usage: checks/desktop.sh <program> <folder for screenshots>
+set -euo pipefail
+app=${1:?program} out=${2:?folder}
+mkdir -p "$out"; out=$(cd "$out" && pwd)
+fail() { echo "FAILED: $*"; exit 1; }
+total() { "$app" --status | tee /dev/stderr | awk -F'\t' '{r+=$2} END{printf "%d", r}'; }
+
+echo "== Counting"
+"$app" --status >/dev/null # the first run only sets the starting point
+before=$(total)
+size=$(curl -sSfL -o /dev/null -w '%{size_download}' https://github.com/dotnet/runtime/archive/refs/tags/v9.0.0.tar.gz)
+size=${size%.*}
+counted=$(( $(total) - before ))
+echo "downloaded $size bytes, counted $counted"
+(( size > 10000000 )) || fail "the download was too small to judge"
+(( counted >= size )) || fail "counted less than was downloaded"
+# Packet headers and the machine's own chatter add a little.
+(( counted <= size + size / 4 + 10000000 )) || fail "counted far more than was downloaded"
+
+echo "== Window, demo data and this machine's own"
+for theme in light dark; do "$app" --demo --theme $theme --capture "$out/demo-$theme.png"; done
+"$app" --theme light --capture "$out/real.png"
+for f in demo-light demo-dark real; do [[ -s $out/$f.png ]] || fail "no picture of $f"; done
+
+echo "== Start at login"
+if [[ $(uname) == Darwin ]]; then entry=$HOME/Library/LaunchAgents/io.github.n_teddy.netodometer.plist; plutil -lint "$entry"
+else entry=${XDG_CONFIG_HOME:-$HOME/.config}/autostart/netodometer.desktop; desktop-file-validate "$entry"; fi
+cat "$entry"
+
+echo "== In the background, and a second launch"
+"$app" --tray & first=$!
+sleep 6
+kill -0 $first || fail "it stopped by itself"
+"$app" & second=$!
+for _ in $(seq 20); do kill -0 $second 2>/dev/null || break; sleep 0.5; done
+if kill -0 $second 2>/dev/null; then kill $first $second; fail "a second copy kept running"; fi
+sleep 2
+kill -0 $first || fail "the first copy stopped"
+ps -o rss=,time= -p $first | awk '{print "memory " int($1/1024) " MB, processor time " $2}'
+kill $first; wait $first || true
+echo "PASSED"

@@ -6,6 +6,9 @@ public sealed class UsageSync(IUsageSource source, UsageStore store, TimeProvide
     private HashSet<string>? _connectedLastTime;
     private DateTime _lastFullPass;
 
+    /// <summary>Makes the next call cover every network again.</summary>
+    public void Restart() => _lastFullPass = default;
+
     /// <summary>
     /// Brings the store up to date. The first call, and one an hour after that, covers every network. Calls in
     /// between only touch networks that are connected or were on the previous call.

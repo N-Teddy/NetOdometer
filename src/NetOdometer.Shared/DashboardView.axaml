@@ -1,0 +1,153 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:NetOdometer.Shared.Controls" xmlns:core="using:NetOdometer.Core"
+             x:Class="NetOdometer.Shared.DashboardView" x:DataType="core:MainViewModel"
+             FontFamily="{StaticResource AppFont}" FontSize="15" Foreground="{DynamicResource Ink}" Background="{StaticResource Panel}">
+    <DockPanel Background="{DynamicResource Page}">
+        <!-- The panel stays put in a window; on phones and TVs it scrolls with the page. -->
+        <ContentControl Name="FixedPanel" DockPanel.Dock="Top" HorizontalContentAlignment="Stretch">
+            <Border Name="InstrumentPanel" Background="{StaticResource Panel}" Padding="28,16,28,26">
+                <StackPanel>
+                    <Grid Name="Toolbar" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
+                        <Button Name="NetworkButton" Classes="panel outlined" Click="OnNetworkButton" HorizontalContentAlignment="Stretch" HorizontalAlignment="Left" MinWidth="170" AutomationProperties.Name="{Binding SelectedChoice.Name, StringFormat='Network: {0}'}">
+                            <DockPanel>
+                                <Path DockPanel.Dock="Right" Data="M0,0 L4.5,4.5 L9,0" Stroke="{StaticResource PanelMuted}" StrokeThickness="1.4" VerticalAlignment="Center" Margin="14,2,0,0" />
+                                <TextBlock Text="{Binding SelectedChoice.Name}" TextTrimming="CharacterEllipsis" MaxWidth="220" />
+                            </DockPanel>
+                        </Button>
+                        <StackPanel Name="Tabs" Grid.Column="1" Orientation="Horizontal" Margin="14,0,0,0">
+                            <RadioButton Name="DayTab" Classes="tab" Content="Day" GroupName="period" IsCheckedChanged="OnPeriodTab" />
+                            <RadioButton Name="WeekTab" Classes="tab" Content="Week" GroupName="period" IsCheckedChanged="OnPeriodTab" />
+                            <RadioButton Name="MonthTab" Classes="tab" Content="Month" GroupName="period" IsCheckedChanged="OnPeriodTab" />
+                            <RadioButton Name="YearTab" Classes="tab" Content="Year" GroupName="period" IsCheckedChanged="OnPeriodTab" />
+                            <Button Name="EarlierButton" Classes="panel" Margin="6,0,0,0" Click="OnEarlier" AutomationProperties.Name="Earlier">
+                                <Path Data="M5,0 L0,5 L5,10" Stroke="{StaticResource PanelInk}" StrokeThickness="1.6" Margin="0,4" />
+                            </Button>
+                            <Button Name="LaterButton" Classes="panel" Click="OnLater" IsEnabled="{Binding CanGoForward}" AutomationProperties.Name="Later">
+                                <Path Data="M0,0 L5,5 L0,10" Stroke="{StaticResource PanelInk}" StrokeThickness="1.6" Margin="0,4" />
+                            </Button>
+                        </StackPanel>
+                        <Button Name="SettingsButton" Grid.Column="2" Classes="panel" Click="OnSettings" AutomationProperties.Name="Settings">
+                            <!-- Sliders: two rails with a knob on each. -->
+                            <Path Data="M0,4 H16 M0,12 H16 M5,1.5 A2.5,2.5 0 1 1 4.99,1.5 M11,9.5 A2.5,2.5 0 1 1 10.99,9.5" Fill="{StaticResource Panel}" Stroke="{StaticResource PanelInk}" StrokeThickness="1.5" Width="17" Height="16" Margin="0,2" />
+                        </Button>
+                    </Grid>
+
+                    <Grid Name="Gauges" Margin="0,24,0,0" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+                        <StackPanel Name="TotalBlock">
+                            <DockPanel HorizontalAlignment="Left">
+                                <TextBlock DockPanel.Dock="Right" Text="GB" Foreground="{StaticResource PanelInk}" FontSize="26" FontWeight="Medium" Margin="10,0,0,4" VerticalAlignment="Bottom" />
+                                <c:Odometer Name="Drums" Value="{Binding TotalGB}" />
+                            </DockPanel>
+                            <WrapPanel Margin="0,10,0,0">
+                                <TextBlock Text="{Binding Caption}" Foreground="{StaticResource PanelInk}" FontSize="16" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="330" Margin="0,0,6,0" />
+                                <Button Name="LimitButton" Classes="panel" Padding="6,3" Click="OnLimitButton" IsVisible="{Binding CanSetLimit}">
+                                    <TextBlock Text="{Binding LimitButtonText}" TextDecorations="Underline" />
+                                </Button>
+                            </WrapPanel>
+                            <StackPanel Margin="0,10,0,0" IsVisible="{Binding ShowLimit}">
+                                <c:ShareBar Name="LimitBar" Height="8" Share="{Binding LimitUsed}" Track="{StaticResource PanelLine}" />
+                                <TextBlock Text="{Binding LimitText}" Foreground="{StaticResource PanelInk}" Classes="small" Margin="0,6,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel Name="SpeedBlock" Grid.Column="1" Margin="44,0,0,0">
+                            <c:SpeedTrace Height="76" Samples="{Binding Samples}" DownloadBrush="{StaticResource PanelDownload}" UploadBrush="{StaticResource PanelUpload}" LineBrush="{StaticResource PanelLine}" AutomationProperties.Name="Speed over the last minute" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <Border Classes="swatch" Background="{StaticResource PanelDownload}" />
+                                <TextBlock Text="Down" Margin="8,0,6,0" Foreground="{StaticResource PanelMuted}" />
+                                <TextBlock Text="{Binding DownSpeed}" Foreground="{StaticResource PanelInk}" MinWidth="96" />
+                                <Border Classes="swatch" Background="{StaticResource PanelUpload}" />
+                                <TextBlock Text="Up" Margin="8,0,6,0" Foreground="{StaticResource PanelMuted}" />
+                                <TextBlock Text="{Binding UpSpeed}" Foreground="{StaticResource PanelInk}" MinWidth="72" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </ContentControl>
+
+        <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <ContentControl Name="ScrollingPanel" HorizontalContentAlignment="Stretch" />
+                <StackPanel Name="PageContent" Margin="28,20,28,28">
+                    <Border Name="AccessCard" IsVisible="False" Background="{DynamicResource Raised}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="18,16" Margin="0,0,0,22">
+                        <StackPanel Spacing="8">
+                            <TextBlock Name="AccessTitle" Classes="section" TextWrapping="Wrap" />
+                            <TextBlock Name="AccessText" TextWrapping="Wrap" />
+                            <Button Name="AccessButton" Classes="panel solid" Click="OnAccess" HorizontalAlignment="Left" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="{Binding Problem}" IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" Margin="0,0,0,16" />
+
+                    <WrapPanel Name="ChartHeader">
+                        <TextBlock Text="{Binding Heading}" Classes="section" Margin="0,0,28,4" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <Border Classes="swatch" Background="{DynamicResource Download}" />
+                            <TextBlock Text="Download" Classes="muted" Margin="8,0,6,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding DownloadText}" FontWeight="SemiBold" Margin="0,0,20,0" VerticalAlignment="Center" />
+                            <Border Classes="swatch" Background="{DynamicResource Upload}" />
+                            <TextBlock Text="Upload" Classes="muted" Margin="8,0,6,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding UploadText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </WrapPanel>
+                    <Panel Margin="0,10,0,0">
+                        <c:UsageChart Name="Chart" Height="230" Bars="{Binding Bars}" DownloadBrush="{DynamicResource Download}" UploadBrush="{DynamicResource Upload}"
+                                      InkBrush="{DynamicResource Ink}" MutedBrush="{DynamicResource Muted}" LineBrush="{DynamicResource Line}" HoverBrush="{DynamicResource Hover}" TipBrush="{DynamicResource Raised}" />
+                        <TextBlock Text="{Binding EmptyText}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Classes="muted" TextWrapping="Wrap" MaxWidth="320" IsHitTestVisible="False" />
+                    </Panel>
+                    <TextBlock Text="{Binding HistoryNote}" IsVisible="{Binding HistoryNote, Converter={x:Static ObjectConverters.IsNotNull}}" Classes="muted small" Margin="0,6,0,0" TextWrapping="Wrap" />
+
+                    <Grid Name="Lists" Margin="0,24,0,0" ColumnDefinitions="2*,36,3*" RowDefinitions="Auto,Auto">
+                        <StackPanel>
+                            <TextBlock Text="Networks" Classes="section" Margin="0,0,0,6" />
+                            <ItemsControl ItemsSource="{Binding NetworkRows}" Margin="-10,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="core:UsageRow">
+                                        <Button Classes="row" Classes.selected="{Binding IsSelected}" Click="OnNetworkRow" HorizontalAlignment="Stretch" ToolTip.Tip="{Binding Detail}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+                                            <StackPanel>
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Size}" FontWeight="SemiBold" Margin="12,0,0,0" />
+                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                                <c:ShareBar Height="4" Margin="0,7,0,0" Share="{Binding Share}" Fill="{DynamicResource Download}" Track="{DynamicResource Line}" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <StackPanel Name="Programs" Grid.Column="2">
+                            <TextBlock Text="{Binding ProgramsTitle}" Classes="section" Margin="0,0,0,6" />
+                            <TextBlock Text="{Binding ProgramsNote}" IsVisible="{Binding ProgramsNote, Converter={x:Static ObjectConverters.IsNotNull}}" Classes="muted" TextWrapping="Wrap" />
+                            <ItemsControl ItemsSource="{Binding AppRows}" Margin="-10,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="core:UsageRow">
+                                        <Border Classes="plainrow" ToolTip.Tip="{Binding Detail}" Background="Transparent" AutomationProperties.Name="{Binding Name}">
+                                            <DockPanel>
+                                                <Panel DockPanel.Dock="Left" Width="28" Height="28" Margin="0,0,12,0">
+                                                    <Border CornerRadius="6" Background="{DynamicResource Tile}" IsVisible="{Binding !HasIcon}">
+                                                        <TextBlock Text="{Binding Initial}" FontWeight="Medium" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <Image Source="{Binding Icon}" IsVisible="{Binding HasIcon}" />
+                                                </Panel>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Size}" FontWeight="SemiBold" Margin="12,0,0,0" />
+                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                    </DockPanel>
+                                                    <c:ShareBar Height="4" Margin="0,7,0,0" Share="{Binding Share}" Fill="{DynamicResource Download}" Track="{DynamicResource Line}" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button Classes="row" Click="OnMoreApps" Margin="-10,4,0,0" HorizontalAlignment="Left" IsVisible="{Binding MoreAppsText, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                <TextBlock Text="{Binding MoreAppsText}" TextDecorations="Underline" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>
