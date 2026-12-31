@@ -12,6 +12,13 @@ problem() { echo "FAILED: $*" >&2; [[ -n ${GITHUB_ACTIONS:-} ]] && echo "::error
 shot() { adb exec-out screencap -p > "$out/$kind-$1.png"; }
 key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.6; done; }
 running() { adb shell pidof $pkg | grep -q '[0-9]' || problem "not running $1"; }
+# How busy the app keeps one processor core while nobody touches it.
+idle() {
+  local pid a b; pid=$(adb shell pidof $pkg | tr -dc 0-9)
+  ticks() { adb shell cat "/proc/$pid/stat" | tr -d '\r' | awk '{print $14 + $15}'; }
+  a=$(ticks); sleep 10; b=$(ticks)
+  echo "$1: $(( (${b:-0} - ${a:-0}) / 10 ))% of one core, untouched"
+}
 open() {
   local category=LAUNCHER; [[ $kind == tv ]] && category=LEANBACK_LAUNCHER
   adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.$category -n $pkg/.MainActivity | tr -d '\r' | grep -E 'Error|TotalTime' || true
@@ -23,7 +30,7 @@ adb install -r "$apk" || { echo "FAILED: install"; exit 1; }
 if [[ $kind == tv ]]; then adb shell dumpsys package $pkg | grep -q LEANBACK_LAUNCHER || problem "the TV home screen would not list it"; fi
 
 echo "== First start, usage access not allowed yet"
-open; sleep 15; running "after the first start"; shot 1-first-start
+open; sleep 15; running "after the first start"; shot 1-first-start; idle "first start"
 
 echo "== Usage access allowed while the app is in the background"
 key 3
@@ -38,7 +45,7 @@ sleep 1
 size=$(timeout 120 adb shell "printf 'GET /blob HTTP/1.0\r\n\r\n' | nc 10.0.2.2 8000 | wc -c" | tr -dc 0-9)
 echo "downloaded ${size:=0} bytes"
 (( size >= 60000000 )) || problem "the download didn't work, so the figures below prove nothing"
-sleep 14; shot 2b-after-download
+sleep 14; shot 2b-after-download; idle "after the download"
 
 if [[ $kind == tv ]]; then
   echo "== Remote control only"

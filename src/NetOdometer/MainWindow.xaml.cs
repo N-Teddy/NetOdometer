@@ -28,6 +28,7 @@ internal partial class MainWindow : Window
     private int _tour = -1; // the stop on screen, or -1 when the walkthrough is not running
     private bool _tourOffered;
     private Rect _hole;
+    private Size _dimmed; // the window size the walkthrough last dimmed
     private bool _cramped; // the window is too short for the page, so the panel scrolls with it
     private Bar? _read; // the bar the line above the chart reads out
     private string? _netFocus; // the network whose row has the keyboard, so it can keep it when the list is redrawn
@@ -517,9 +518,10 @@ internal partial class MainWindow : Window
         if (part == Nets) r.Intersect(BoundsOf(NetsScroll));
         if (r.IsEmpty) return;
         var hole = new Rect(new Point(Math.Max(4, r.Left - pad), Math.Max(4, r.Top - pad)), new Point(Math.Min(w - 4, r.Right + pad), Math.Min(h - 4, r.Bottom + pad)));
-        if (hole != _hole || TourDim.Data is null || TourDim.Data.Bounds.Size != new Size(w, h))
+        // Not compared with the bounds of what was drawn: those are rounded, so on a scaled screen they never match and this would run forever.
+        if (hole != _hole || TourDim.Data is null || _dimmed != new Size(w, h))
         {
-            _hole = hole;
+            (_hole, _dimmed) = (hole, new(w, h));
             TourDim.Data = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new(0, 0, w, h)), new RectangleGeometry(hole, 14, 14));
             (TourRing.Margin, TourRing.Width, TourRing.Height) = (new Thickness(hole.Left - 2, hole.Top - 2, 0, 0), hole.Width + 4, hole.Height + 4);
         }
