@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Installs the app on a running emulator and uses it like a person would.
-# Usage: checks/android.sh <apk> <phone|tv> <folder for screenshots>
+# Usage: checks/android.sh <apk> <phone|tv> <folder for screenshots> <newer apk> <its version>
 set -uo pipefail
-apk=${1:?apk} kind=${2:?phone or tv} out=${3:?folder}
+apk=${1:?apk} kind=${2:?phone or tv} out=${3:?folder} newer=${4:?newer apk} version=${5:?its version}
 pkg=io.github.n_teddy.netodometer
 mkdir -p "$out"
 work=$(mktemp -d) # the system clears this
@@ -92,6 +92,34 @@ adb shell "run-as $pkg rm -f files/usage.db-wal files/usage.db-shm"
 adb shell "run-as $pkg sh -c 'cat > files/usage.db'" < "$work/usage.db"
 adb shell cmd jobscheduler run -f $pkg 1; sleep 15
 adb shell dumpsys notification --noredact | grep -E "android.(title|text)=" | grep -i limit | sort -u | grep . || problem "no limit warning"
+
+echo "== Update to $version, confirmed on Android's own screen"
+end
+before=$(copy; query "SELECT coalesce(sum(rx),0) FROM hour_usage")
+adb shell appops set $pkg REQUEST_INSTALL_PACKAGES allow 2>/dev/null
+adb shell settings put secure install_non_market_apps 1 # the same switch on Android 7
+bash checks/serve-update.sh "$newer" "$version" http://10.0.2.2:8000 >/dev/null 2>&1 & server=$!
+sleep 1
+adb shell am start -W -n $pkg/.MainActivity --ez update-now true >/dev/null
+sleep 5; shot 8-update-offered
+for _ in $(seq 12); do
+  sleep 4
+  adb shell uiautomator dump /sdcard/screen.xml >/dev/null 2>&1
+  spot=$(adb shell cat /sdcard/screen.xml 2>/dev/null | tr '>' '\n' | grep -iE 'text="(update|install)"' | grep 'package="[^"]*packageinstaller' | grep -oE 'bounds="[^"]*"' | tail -1 | tr -c '0-9\n' ' ')
+  [[ -n $spot ]] && break
+done
+shot 9-android-asks
+if [[ -n $spot ]]; then
+  read -r left top right bottom <<< "$spot"
+  adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2)); sleep 25
+else problem "Android's question didn't appear"; fi
+kill $server
+adb shell dumpsys package $pkg | grep versionName | sort -u
+adb shell dumpsys package $pkg | grep -q "versionName=$version" || problem "it was not updated"
+open; sleep 12; running "after the update"; shot 10-updated
+after=$(copy; query "SELECT coalesce(sum(rx),0) FROM hour_usage")
+echo "history before $before, after $after"
+(( after >= before && before > 0 )) || problem "history was lost"
 
 adb logcat -d > "$work/log.txt"
 if grep -qE "ANR in $pkg|Background check failed|Process: $pkg|>>> $pkg" "$work/log.txt"; then

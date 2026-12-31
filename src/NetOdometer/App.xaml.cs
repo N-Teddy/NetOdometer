@@ -27,6 +27,7 @@ public partial class App : Application
         _forcedTheme = Option(e.Args, "--theme");
         var capture = Option(e.Args, "--capture");
 
+        AppFiles.WaitForOld(e.Args);
         if (!demo)
         {
             _instance = new Mutex(true, InstanceName, out var first);
@@ -53,7 +54,9 @@ public partial class App : Application
         }
         IUsageSource source = demo ? new DemoUsageSource(TimeProvider.System) : new WindowsUsageSource();
         var model = new MainViewModel(source, _store, TimeProvider.System, new AppCatalog());
-        _window = new MainWindow(model);
+        // --update-feed and --update-now are for trying an update before it is released.
+        var updates = demo ? null : new Updates(_store, TimeProvider.System, new WindowsInstaller(Quit), Option(e.Args, "--update-feed") is { } feed ? new(feed) : null);
+        _window = new MainWindow(model, updates);
         MainWindow = _window;
 
         if (capture is not null)
@@ -73,6 +76,10 @@ public partial class App : Application
         if (!demo) RegisterStartup();
         if (!e.Args.Contains("--tray")) ShowWindow();
         await model.StartAsync();
+        if (updates is null) return;
+        await Task.Run(WindowsInstaller.CleanUp);
+        await updates.StartAsync();
+        if (e.Args.Contains("--update-now")) await updates.InstallAsync();
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]

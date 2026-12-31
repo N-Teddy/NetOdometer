@@ -1,3 +1,5 @@
+using NetOdometer.Core;
+
 namespace NetOdometer.Shared;
 
 /// <summary>Something the reader has to allow before the app can count.</summary>
@@ -15,6 +17,9 @@ public class PlatformServices
 
     public virtual bool CanStartAtLogin => false;
     public virtual bool StartsAtLogin { get => false; set { } }
+
+    /// <summary>Null where the app doesn't look for new versions, as with made-up data.</summary>
+    public Updates? Updates { get; set; }
 
     /// <summary>A limit was set, so this is the moment to ask for permission to notify.</summary>
     public virtual void LimitSaved() { }

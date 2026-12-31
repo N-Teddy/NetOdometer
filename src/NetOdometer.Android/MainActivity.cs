@@ -16,7 +16,7 @@ using NetOdometer.Shared;
 namespace NetOdometer.Droid;
 
 #if EMULATOR // lets the checks read the history file
-[Application(Debuggable = true)]
+[Application(Debuggable = true, UsesCleartextTraffic = true)]
 #else
 [Application]
 #endif
@@ -91,6 +91,14 @@ public sealed class DashboardApp : SharedApp
             _model = new(services.Source, services.Store, TimeProvider.System, new AndroidAppCatalog(global::Android.App.Application.Context));
             _model.LimitReached += services.Notify;
             _ = _model.StartAsync();
+#if EMULATOR
+            var updates = platform.Updates = new Updates(services.Store, TimeProvider.System, new AndroidInstaller(global::Android.App.Application.Context), new("http://10.0.2.2:8000/latest.json"));
+            var now = MainActivity.Current?.Intent?.GetBooleanExtra("update-now", false) == true;
+            updates.StartAsync().ContinueWith(_ => now ? updates.InstallAsync() : Task.CompletedTask, TaskScheduler.FromCurrentSynchronizationContext());
+#else
+            platform.Updates = new Updates(services.Store, TimeProvider.System, new AndroidInstaller(global::Android.App.Application.Context));
+            _ = platform.Updates.StartAsync();
+#endif
             _model.SetVisible(true);
         }
         _view = new(_model, platform);
@@ -114,8 +122,14 @@ public sealed class DashboardApp : SharedApp
     internal static void StyleSystemBars() => Dispatcher.UIThread.Post(() => // after Avalonia has set them to suit the theme
     {
         if (MainActivity.Current?.Window is not { DecorView: { } decor } window) return;
-        if (AndroidX.Core.View.WindowCompat.GetInsetsController(window, decor) is { } bars) bars.AppearanceLightStatusBars = false;
-        if (OperatingSystem.IsAndroidVersionAtLeast(29)) window.NavigationBarContrastEnforced = false; // no grey strip over the page
+        var light = Instance?.ActualThemeVariant == ThemeVariant.Light;
+        if (AndroidX.Core.View.WindowCompat.GetInsetsController(window, decor) is { } bars) (bars.AppearanceLightStatusBars, bars.AppearanceLightNavigationBars) = (false, light);
+#pragma warning disable CA1422 // from Android 15 the bars are always see-through, and these do nothing
+        window.SetStatusBarColor(global::Android.Graphics.Color.Transparent);
+        // The page's own colour, so the buttons stay readable. Before Android 8 they are always white and need the dark panel.
+        window.SetNavigationBarColor(global::Android.Graphics.Color.ParseColor(!OperatingSystem.IsAndroidVersionAtLeast(26) ? "#12343B" : light ? "#F2F6F6" : "#0F1D21"));
+#pragma warning restore CA1422
+        if (OperatingSystem.IsAndroidVersionAtLeast(29)) window.NavigationBarContrastEnforced = false;
     }, DispatcherPriority.Background);
 
     internal void OnHidden() => _model?.SetVisible(false);

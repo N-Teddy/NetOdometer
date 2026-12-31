@@ -35,7 +35,9 @@ internal static class Program
             Console.Error.WriteLine("This version is for Linux and macOS. On Windows, use the NetOdometer app made for it, which can also read Windows' usage history.");
             return 1;
         }
+        if (args.Contains("--version")) { Console.WriteLine(typeof(Updates).Assembly.GetName().Version!.ToString(3)); return 0; }
         if (args.Contains("--status")) return PrintStatus();
+        AppFiles.WaitForOld(args);
         if (IsDemo) return Start();
 
         // One copy per user. A second launch asks the first to show itself.
@@ -112,7 +114,10 @@ internal sealed class DesktopApp : SharedApp
         }
         var services = new DesktopServices();
         var model = new MainViewModel(Program.CreateSource(store), store, TimeProvider.System);
+        // --update-feed and --update-now are for trying an update before it is released.
+        var updates = Program.IsDemo ? null : services.Updates = new Updates(store, TimeProvider.System, new DesktopInstaller(Quit), Program.Option("--update-feed") is { } feed ? new(feed) : null);
         _window = new MainWindow(model, services);
+        void Quit() { _window!.IsExiting = true; desktop.Shutdown(); }
         // No desktop.MainWindow: that would show it even when starting quietly at login.
 
         var icon = new WindowIcon(AssetLoader.Open(new("avares://NetOdometer.Shared/Assets/NetOdometer.ico")));
@@ -120,7 +125,7 @@ internal sealed class DesktopApp : SharedApp
         var open = new NativeMenuItem("Open NetOdometer");
         open.Click += (_, _) => ShowWindow();
         var exit = new NativeMenuItem("Exit");
-        exit.Click += (_, _) => { _window.IsExiting = true; desktop.Shutdown(); };
+        exit.Click += (_, _) => Quit();
         var tray = new TrayIcon { Icon = icon, ToolTipText = "NetOdometer", Menu = [open, exit], IsVisible = true };
         tray.Clicked += (_, _) => ShowWindow();
         TrayIcon.SetIcons(this, [tray]);
@@ -147,6 +152,11 @@ internal sealed class DesktopApp : SharedApp
 #endif
         if (!Program.Args.Contains("--tray")) ShowWindow();
         await model.StartAsync();
+        if (updates is not null)
+        {
+            await updates.StartAsync();
+            if (Program.Args.Contains("--update-now")) await updates.InstallAsync();
+        }
 
         if (Program.Option("--capture") is { } file)
         {
@@ -156,8 +166,7 @@ internal sealed class DesktopApp : SharedApp
                 image.Render(_window);
                 image.Save(file, new PngBitmapEncoderOptions());
             }
-            _window.IsExiting = true;
-            desktop.Shutdown();
+            Quit();
         }
     }
 }

@@ -55,6 +55,48 @@ public class DashboardTests
         }
     }
 
+    private sealed class NoInstaller(string folder) : IUpdateInstaller
+    {
+        public string FileEnding => "-android.apk";
+        public string DownloadFolder => folder;
+        public bool CanInstall => true;
+        public void OpenPage(Uri page) { }
+        public Task<bool> InstallAsync(string file) => Task.FromResult(false);
+    }
+
+    private sealed class Feed : HttpMessageHandler
+    {
+        public int Downloads;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        {
+            if (request.RequestUri!.Host != "api.github.com") { Downloads++; throw new HttpRequestException("no route"); }
+            return Task.FromResult(new HttpResponseMessage { Content = new StringContent("""{"tag_name":"v9.9.9","assets":[{"name":"NetOdometer-9.9.9-android.apk","size":32000000,"digest":"sha256:00","browser_download_url":"https://github.com/N-Teddy/NetOdometer/releases/download/v9.9.9/a.apk"}]}""") });
+        }
+    }
+
+    [Fact]
+    public async Task An_update_can_be_started_with_only_a_remote()
+    {
+        var feed = new Feed();
+        var platform = new Tv { Updates = new(new UsageStore(":memory:"), TimeProvider.System, new NoInstaller(Path.GetTempPath()), handler: feed) };
+        await OnScreen(960, 540, platform, ThemeVariant.Dark, async s =>
+        {
+            await platform.Updates!.StartAsync();
+            await s.SettleAsync();
+            Assert.True(s.Find<Border>("UpdateCard").IsVisible);
+            s.Save("tv-update");
+            await s.PressAsync(Key.Down);
+            Assert.Same(s.Find<Button>("UpdateButton"), s.Focused);
+            await s.PressAsync(Key.Enter);
+            Assert.Equal(1, feed.Downloads);
+            Assert.Contains("didn't finish", s.Find<TextBlock>("UpdateText").Text);
+            await s.PressAsync(Key.Down);
+            Assert.Same(s.Find<UsageChart>("Chart"), s.Focused);
+            await s.PressAsync(Key.Up);
+            Assert.Same(s.Find<Button>("UpdateButton"), s.Focused);
+        });
+    }
+
     private static Task OnScreen(int width, int height, PlatformServices platform, ThemeVariant theme, Func<Screen, Task> test) => Session.Dispatch(async () =>
     {
         Application.Current!.RequestedThemeVariant = theme;

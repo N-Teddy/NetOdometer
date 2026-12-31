@@ -25,8 +25,15 @@ jobs:
       - name: Package
         run: |
           version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
-          dotnet publish src/NetOdometer -c Release -r win-x64 --self-contained -p:DebugType=none -o artifacts/NetOdometer
-          mkdir -p artifacts/downloads && cd artifacts && 7z a "downloads/NetOdometer-$version-windows-x64.zip" NetOdometer > /dev/null
+          package() {
+            dotnet publish src/NetOdometer -c Release -r win-x64 --self-contained -p:DebugType=none -p:Version=$1 -o artifacts/$1/NetOdometer
+            mkdir -p "$2" && (cd artifacts/$1 && 7z a "../../$2/NetOdometer-$1-windows-x64.zip" NetOdometer > /dev/null)
+          }
+          package $version artifacts/downloads
+          package 9.9.9 artifacts/newer
+      - name: Update an installed copy
+        shell: pwsh
+        run: checks/windows.ps1 (Get-Item artifacts/downloads/*.zip).FullName (Get-Item artifacts/newer/*.zip).FullName 9.9.9
       - uses: actions/upload-artifact@v4
         with: { name: download-windows, path: artifacts/downloads }
 
@@ -46,18 +53,21 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 10.0.x }
-      - run: mkdir -p out && bash packaging/desktop.sh ${{ matrix.rid }} 2>&1 | tee out/build.txt
+      - run: |
+          mkdir -p out && bash packaging/desktop.sh ${{ matrix.rid }} 2>&1 | tee out/build.txt
+          echo "app=artifacts/${{ matrix.rid }}-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)" >> $GITHUB_ENV
       - run: dotnet test --project tests/NetOdometer.Tests -c Release 2>&1 | tee out/tests.txt
       - run: dotnet test --project tests/NetOdometer.UiTests -c Release 2>&1 | tee out/screen-tests.txt
       - name: Use the published app
         run: |
           if [[ $RUNNER_OS == Linux ]]; then
             sudo apt-get update -qq && sudo apt-get install -yqq xvfb desktop-file-utils libsm6 libice6 fontconfig > /dev/null
-            bash artifacts/${{ matrix.rid }}/netodometer/install.sh
+            bash packaging/desktop.sh ${{ matrix.rid }} 9.9.9 > out/build-newer.txt 2>&1
+            bash $app/netodometer/install.sh
             desktop-file-validate ~/.local/share/applications/netodometer.desktop
-            xvfb-run -a -s "-screen 0 1280x1024x24" bash checks/desktop.sh ~/.local/bin/netodometer out 2>&1 | tee out/checks.txt
+            xvfb-run -a -s "-screen 0 1280x1024x24" bash checks/desktop.sh ~/.local/bin/netodometer out artifacts/downloads-9.9.9/*.tar.gz 9.9.9 2>&1 | tee out/checks.txt
           else
-            bash checks/desktop.sh artifacts/${{ matrix.rid }}/NetOdometer.app/Contents/MacOS/netodometer out 2>&1 | tee out/checks.txt
+            bash checks/desktop.sh $app/NetOdometer.app/Contents/MacOS/netodometer out 2>&1 | tee out/checks.txt
           fi
       - uses: actions/upload-artifact@v4
         if: always()
@@ -68,11 +78,31 @@ jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs:
+      key: ${{ steps.key.outputs.key }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 10.0.x }
       - run: dotnet workload install android
+      - name: Signing key
+        id: key
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+          PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          folder=$(mktemp -d)
+          if [[ -n $KEY ]]; then
+            base64 -d <<< "$KEY" > "$folder/netodometer.p12"
+            printf %s "$PASSWORD" > "$folder/password.txt"
+            echo "key=permanent" >> $GITHUB_OUTPUT
+          else
+            bash packaging/android-key.sh "$folder" # good enough for checks, never for a release
+            echo "key=temporary" >> $GITHUB_OUTPUT
+          fi
+          password=$(cat "$folder/password.txt"); echo "::add-mask::$password"
+          echo "NETODOMETER_KEY_FILE=$folder/netodometer.p12" >> $GITHUB_ENV
+          echo "NETODOMETER_KEY_PASSWORD=$password" >> $GITHUB_ENV
       - name: Build for phones and TVs
         run: |
           mkdir -p out artifacts/downloads artifacts/emulator
@@ -83,6 +113,8 @@ jobs:
         run: |
           dotnet publish src/NetOdometer.Android -c Release -p:ForEmulators=true -o artifacts/apk-emulator 2>&1 | tee out/build-emulator.txt
           cp artifacts/apk-emulator/*-Signed.apk artifacts/emulator/app.apk
+          dotnet publish src/NetOdometer.Android -c Release -p:ForEmulators=true -p:Version=9.9.9 -o artifacts/apk-newer 2>&1 | tee out/build-newer.txt
+          cp artifacts/apk-newer/*-Signed.apk artifacts/emulator/NetOdometer-9.9.9-android.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: checks-android-build, path: out }
@@ -118,10 +150,29 @@ jobs:
           arch: ${{ matrix.arch }}
           profile: ${{ matrix.profile }}
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash -c 'set -o pipefail; bash checks/android.sh apk/app.apk ${{ matrix.kind }} out 2>&1 | tee out/checks.txt'
+          script: bash -c 'set -o pipefail; bash checks/android.sh apk/app.apk ${{ matrix.kind }} out apk/NetOdometer-9.9.9-android.apk 9.9.9 2>&1 | tee out/checks.txt'
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "checks-${{ matrix.name }}", path: out }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, desktop, android, android-devices]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: download-*, path: downloads, merge-multiple: true }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          [[ $GITHUB_REF_NAME == "v$version" ]] || { echo "::error::The tag is $GITHUB_REF_NAME but the app is $version."; exit 1; }
+          [[ "${{ needs.android.outputs.key }}" == permanent ]] || { echo "::error::Add the ANDROID_KEY and ANDROID_KEY_PASSWORD secrets first, or this Android version could never be updated."; exit 1; }
+          gh release create "$GITHUB_REF_NAME" downloads/* --title "NetOdometer $version" --generate-notes
 
   # TEMPORARY while this branch is being built: puts pictures and logs where they can be read without signing in.
   report:

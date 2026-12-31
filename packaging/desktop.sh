@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Builds the Linux or macOS download. Usage: packaging/desktop.sh <linux-x64|linux-arm64|osx-x64|osx-arm64>
+# Builds the Linux or macOS download. Usage: packaging/desktop.sh <linux-x64|linux-arm64|osx-x64|osx-arm64> [version]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rid=${1:?which system?}
-version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
-out=artifacts/$rid
-mkdir -p "$out" artifacts/downloads
-dotnet publish src/NetOdometer.Desktop -c Release -r "$rid" --self-contained -p:PublishSingleFile=true \
+version=${2:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)}
+out=artifacts/$rid-$version
+downloads=artifacts/downloads${2:+-$2} # a version given by hand is only for trying things
+mkdir -p "$out" "$downloads"
+dotnet publish src/NetOdometer.Desktop -c Release -r "$rid" --self-contained -p:Version="$version" -p:PublishSingleFile=true \
   -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o "$out/publish"
 
 if [[ $rid == osx-* ]]; then
@@ -32,12 +33,12 @@ if [[ $rid == osx-* ]]; then
 P
   # Signed without an Apple certificate, so macOS warns the first time the app is opened.
   codesign --force --deep --sign - "$app"
-  ditto -c -k --keepParent "$app" "artifacts/downloads/NetOdometer-$version-macos-${rid#osx-}.zip"
+  ditto -c -k --keepParent "$app" "$downloads/NetOdometer-$version-macos-${rid#osx-}.zip"
 else
   dir=$out/netodometer
   mkdir -p "$dir"
   cp "$out/publish/netodometer" packaging/linux/install.sh packaging/linux/netodometer.png LICENSE "$dir/"
   chmod +x "$dir/netodometer" "$dir/install.sh"
-  tar -C "$out" -czf "artifacts/downloads/NetOdometer-$version-$rid.tar.gz" netodometer
+  tar -C "$out" -czf "$downloads/NetOdometer-$version-$rid.tar.gz" netodometer
 fi
-ls -l artifacts/downloads
+ls -l "$downloads"

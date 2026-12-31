@@ -36,10 +36,13 @@ public partial class DashboardView : UserControl
         {
             if (e.PropertyName == nameof(MainViewModel.Kind)) ShowKind();
             if (e.PropertyName == nameof(MainViewModel.LimitLevel)) ShowLimitLevel();
+            if (e.PropertyName == nameof(MainViewModel.CanSetLimit)) LeadToCards();
         };
         ShowKind();
         ShowLimitLevel();
         ApplyLayout(false, false);
+        if (platform.Updates is { } updates) updates.PropertyChanged += (_, _) => ShowUpdate();
+        ShowUpdate();
         RefreshAccess();
         if (platform.IsTv)
         {
@@ -74,7 +77,35 @@ public partial class DashboardView : UserControl
         AccessText.Text = _access?.Text;
         AccessButton.Content = _access?.Button;
         AccessButton.IsVisible = _access?.Open is not null;
+        LeadToCards();
     }
+
+    private void ShowUpdate()
+    {
+        var updates = _platform.Updates;
+        UpdateCard.IsVisible = updates?.Title is not null;
+        (UpdateTitle.Text, UpdateText.Text, UpdateButton.Content) = (updates?.Title, updates?.Text, updates?.ButtonText);
+        // Not switched off while busy: that would strand a TV remote with nothing focused. Pressing it again does nothing.
+        UpdateButton.Opacity = updates?.IsBusy == true ? 0.5 : 1;
+        LeadToCards();
+    }
+
+    /// <summary>On a TV, Down goes to what is straight below, which would skip the cards' buttons at the left edge.</summary>
+    private void LeadToCards()
+    {
+        if (!_platform.IsTv) return;
+        var update = UpdateCard.IsVisible ? UpdateButton : null;
+        var access = AccessCard.IsVisible && AccessButton.IsVisible ? AccessButton : null;
+        var first = update ?? access;
+        foreach (var control in new Control[] { NetworkButton, DayTab, WeekTab, MonthTab, YearTab, EarlierButton, LaterButton, SettingsButton })
+            XYFocus.SetDown(control, (_model.CanSetLimit ? LimitButton : first)!); // null means the usual choice
+        XYFocus.SetDown(LimitButton, first!);
+        XYFocus.SetDown(UpdateButton, access ?? (InputElement)Chart);
+        XYFocus.SetDown(AccessButton, Chart);
+        XYFocus.SetUp(Chart, (access ?? update)!);
+    }
+
+    private void OnUpdate(object? sender, RoutedEventArgs e) => _ = _platform.Updates?.InstallAsync();
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -209,7 +240,7 @@ public partial class DashboardView : UserControl
     private void OnSettings(object? sender, RoutedEventArgs e)
     {
         var box = new StackPanel { Spacing = 14 };
-        ToggleSwitch? startup = null;
+        ToggleSwitch? startup = null, check = null;
         if (_platform.CanStartAtLogin)
         {
             startup = new ToggleSwitch { Content = "Start when I log in", OnContent = "On", OffContent = "Off", IsChecked = _platform.StartsAtLogin };
@@ -220,12 +251,18 @@ public partial class DashboardView : UserControl
             };
             box.Children.Add(startup);
         }
+        if (_platform.Updates is { } updates)
+        {
+            check = new ToggleSwitch { Content = "Check for new versions", OnContent = "On", OffContent = "Off", IsChecked = updates.IsEnabled };
+            check.IsCheckedChanged += (_, _) => updates.IsEnabled = check.IsChecked == true;
+            box.Children.Add(check);
+        }
         box.Children.Add(new TextBlock { Text = _platform.About, TextWrapping = TextWrapping.Wrap });
-        box.Children.Add(new TextBlock { Text = "1 GB is 1,000 MB, as on most data plans. History stays on this device.", TextWrapping = TextWrapping.Wrap, Classes = { "muted" } });
+        box.Children.Add(new TextBlock { Text = "1 GB is 1,000 MB, as on most data plans. History stays on this device." + (_platform.Updates is { } u ? $" Version {u.Current}." : ""), TextWrapping = TextWrapping.Wrap, Classes = { "muted" } });
         var close = new Button { Content = "Close", Classes = { "row" }, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(-10, 0, 0, 0) };
         close.Click += (_, _) => GoBack();
         box.Children.Add(close);
-        Open(SettingsButton, box, (Control?)startup ?? close);
+        Open(SettingsButton, box, (Control?)startup ?? (Control?)check ?? close);
     }
 
     private void OnLimitButton(object? sender, RoutedEventArgs e)

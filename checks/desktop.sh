@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the published app on a real system: does it count a known download, open, start at login and stay single?
-# Usage: checks/desktop.sh <program> <folder for screenshots>
+# Usage: checks/desktop.sh <program> <folder for screenshots> [<newer download> <its version>]
 set -euo pipefail
 app=${1:?program} out=${2:?folder}
 mkdir -p "$out"; out=$(cd "$out" && pwd)
@@ -40,4 +40,22 @@ sleep 2
 kill -0 $first || fail "the first copy stopped"
 ps -o rss=,time= -p $first | awk '{print "memory " int($1/1024) " MB, processor time " $2}'
 kill $first; wait $first || true
+
+if [[ -n ${3:-} ]]; then
+  echo "== Update to $4"
+  "$app" --version
+  history=$(total)
+  bash checks/serve-update.sh "$3" "$4" http://localhost:8000 >/dev/null 2>&1 & server=$!
+  sleep 2
+  "$app" --tray --update-feed http://localhost:8000/latest.json --update-now & old=$!
+  for _ in $(seq 60); do kill -0 $old 2>/dev/null || break; sleep 1; done
+  kill -0 $old 2>/dev/null && fail "the old version is still running"
+  sleep 5
+  kill $server
+  [[ $("$app" --version) == "$4" ]] || fail "it is still version $("$app" --version)"
+  pgrep -x netodometer >/dev/null || fail "the new version didn't start"
+  pkill -x netodometer; sleep 1
+  (( $(total) >= history )) || fail "history was lost"
+  echo "now version $4, history kept"
+fi
 echo "PASSED"

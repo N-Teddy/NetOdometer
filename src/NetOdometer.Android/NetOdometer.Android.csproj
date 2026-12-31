@@ -5,7 +5,8 @@
     <OutputType>Exe</OutputType>
     <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
     <ApplicationId>io.github.n_teddy.netodometer</ApplicationId>
-    <ApplicationVersion>1</ApplicationVersion>
+    <!-- 1.2.3 becomes 10203. Android only accepts an update with a higher number. -->
+    <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse('$(Version)').Major), 10000)), $([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse('$(Version)').Minor), 100)), $([System.Version]::Parse('$(Version)').Build)))))</ApplicationVersion>
     <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <!-- Phones and TV boxes, or the emulators that the checks run on. -->
@@ -13,6 +14,14 @@
     <RuntimeIdentifiers Condition="'$(ForEmulators)' == 'true'">android-x64;android-x86</RuntimeIdentifiers>
     <DefineConstants Condition="'$(ForEmulators)' == 'true'">$(DefineConstants);EMULATOR</DefineConstants>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <!-- Every version has to be signed with the same key, or Android refuses to update. See packaging/android-key.sh. -->
+  <PropertyGroup Condition="'$(NETODOMETER_KEY_FILE)' != ''">
+    <AndroidKeyStore>true</AndroidKeyStore>
+    <AndroidSigningKeyStore>$(NETODOMETER_KEY_FILE)</AndroidSigningKeyStore>
+    <AndroidSigningKeyAlias>netodometer</AndroidSigningKeyAlias>
+    <AndroidSigningStorePass>env:NETODOMETER_KEY_PASSWORD</AndroidSigningStorePass>
+    <AndroidSigningKeyPass>env:NETODOMETER_KEY_PASSWORD</AndroidSigningKeyPass>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Android" Version="$(AvaloniaVersion)" />

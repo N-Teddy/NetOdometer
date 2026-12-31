@@ -12,13 +12,17 @@ namespace NetOdometer;
 internal partial class MainWindow : Window
 {
     private readonly MainViewModel _model;
+    private readonly Updates? _updates;
 
-    public MainWindow(MainViewModel model)
+    public MainWindow(MainViewModel model, Updates? updates)
     {
         InitializeComponent();
         DataContext = _model = model;
         model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.Kind)) ShowKind(); };
         ShowKind();
+        _updates = updates;
+        if (updates is not null) updates.PropertyChanged += (_, _) => ShowUpdate();
+        ShowUpdate();
         IsVisibleChanged += (_, _) => UpdateVisible();
         StateChanged += (_, _) => UpdateVisible();
         SettingsButton.Checked += (_, _) => SettingsPopup.IsOpen = true;
@@ -42,6 +46,15 @@ internal partial class MainWindow : Window
         }
         base.OnClosing(e);
     }
+
+    private void ShowUpdate()
+    {
+        UpdateCard.Visibility = _updates?.Title is null ? Visibility.Collapsed : Visibility.Visible;
+        (UpdateTitle.Text, UpdateText.Text, UpdateButton.IsEnabled) = (_updates?.Title ?? "", _updates?.Text ?? "", _updates?.IsBusy != true);
+    }
+
+    private void OnUpdate(object sender, RoutedEventArgs e) => _ = _updates?.InstallAsync();
+    private void OnUpdateSwitch(object sender, RoutedEventArgs e) { if (_updates is not null) _updates.IsEnabled = UpdateSwitch.IsChecked == true; }
 
     private void UpdateVisible() => _model.SetVisible(IsVisible && WindowState != WindowState.Minimized);
 
@@ -74,6 +87,8 @@ internal partial class MainWindow : Window
     private void OnSettingsOpened(object? sender, EventArgs e)
     {
         StartupSwitch.IsChecked = StartupEntry.IsEnabled;
+        (UpdateSwitch.IsChecked, UpdateSwitch.IsEnabled) = (_updates?.IsEnabled ?? false, _updates is not null);
+        VersionText.Text = $"Version {_updates?.Current.ToString() ?? "with made-up data"}";
         StartupSwitch.Focus();
     }
 

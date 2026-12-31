@@ -71,6 +71,13 @@
             <StackPanel>
                 <ContentControl Name="ScrollingPanel" HorizontalContentAlignment="Stretch" />
                 <StackPanel Name="PageContent" Margin="28,20,28,28">
+                    <Border Name="UpdateCard" IsVisible="False" Background="{DynamicResource Raised}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="18,16" Margin="0,0,0,22">
+                        <StackPanel Spacing="8">
+                            <TextBlock Name="UpdateTitle" Classes="section" TextWrapping="Wrap" />
+                            <TextBlock Name="UpdateText" TextWrapping="Wrap" />
+                            <Button Name="UpdateButton" Classes="panel solid" Click="OnUpdate" HorizontalAlignment="Left" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
                     <Border Name="AccessCard" IsVisible="False" Background="{DynamicResource Raised}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="18,16" Margin="0,0,0,22">
                         <StackPanel Spacing="8">
                             <TextBlock Name="AccessTitle" Classes="section" TextWrapping="Wrap" />
