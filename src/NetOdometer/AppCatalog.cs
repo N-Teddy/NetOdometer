@@ -12,15 +12,12 @@ using Windows.Management.Deployment;
 
 namespace NetOdometer;
 
-internal sealed record AppIdentity(string Name, ImageSource? Icon);
-
 /// <summary>Finds the real name and icon of a program from the identifier Windows recorded. Call off the UI thread.</summary>
-internal sealed class AppCatalog
+internal sealed class AppCatalog : IAppCatalog
 {
     private readonly ConcurrentDictionary<string, AppIdentity> _cache = new();
     private readonly Lazy<List<(string Device, string Drive)>> _drives = new(ReadDrives);
 
-    /// <param name="ids">Identifiers of one program, busiest first; old versions may no longer exist.</param>
     public AppIdentity Find(string key, IReadOnlyList<string> ids) => _cache.GetOrAdd(key, _ =>
         AppNames.KindOf(ids[0]) switch
         {

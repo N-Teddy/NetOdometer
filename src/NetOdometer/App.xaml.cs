@@ -52,7 +52,7 @@ public partial class App : Application
             return;
         }
         IUsageSource source = demo ? new DemoUsageSource(TimeProvider.System) : new WindowsUsageSource();
-        var model = new MainViewModel(source, _store, TimeProvider.System);
+        var model = new MainViewModel(source, _store, TimeProvider.System, new AppCatalog());
         _window = new MainWindow(model);
         MainWindow = _window;
 

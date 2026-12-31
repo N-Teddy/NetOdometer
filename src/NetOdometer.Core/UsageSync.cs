@@ -13,6 +13,7 @@ public sealed class UsageSync(IUsageSource source, UsageStore store, TimeProvide
     /// </summary>
     public async Task RunAsync(CancellationToken cancel = default)
     {
+        await source.PrepareAsync();
         var networks = source.GetNetworks();
         var now = clock.GetUtcNow().UtcDateTime;
         var everything = _connectedLastTime is null || (now - _lastFullPass).Duration() >= TimeSpan.FromHours(1);

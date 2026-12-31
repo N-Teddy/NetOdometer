@@ -19,6 +19,27 @@ public interface IUsageSource
 
     /// <summary>Running byte counters of the connected adapters, for live figures.</summary>
     CounterReading ReadCounters();
+
+    /// <summary>Called once at the start of each sync, for sources that have to do their own recording.</summary>
+    Task PrepareAsync() => Task.CompletedTask;
+
+    /// <summary>Why there are no per-program figures here, or null when there are.</summary>
+    string? ProgramsNote => null;
+}
+
+/// <summary>Finds a program's real name and icon. The icon is whatever image type the app's UI uses.</summary>
+public interface IAppCatalog
+{
+    /// <param name="ids">Identifiers of one program, busiest first; old versions may no longer exist.</param>
+    AppIdentity Find(string key, IReadOnlyList<string> ids);
+}
+
+public sealed record AppIdentity(string Name, object? Icon);
+
+/// <summary>Names worked out from the identifier alone.</summary>
+public sealed class PlainAppCatalog : IAppCatalog
+{
+    public AppIdentity Find(string key, IReadOnlyList<string> ids) => new(AppNames.Fallback(ids[0]), null);
 }
 
 /// <param name="Adapters">Identifies which adapters were added up. Readings only compare when this is the same.</param>

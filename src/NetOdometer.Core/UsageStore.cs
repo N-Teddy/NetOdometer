@@ -57,6 +57,25 @@ public sealed class UsageStore : IDisposable
         }
     }
 
+    /// <summary>
+    /// Adds newly counted traffic to an hour, and remembers the counters it came from in the same transaction,
+    /// so a crash can neither lose traffic nor count it twice.
+    /// </summary>
+    public void AddTraffic(IEnumerable<(string Network, Traffic Traffic)> added, DateTime hourUtc, string stateName, string state)
+    {
+        lock (_gate)
+        {
+            using var tx = _db.BeginTransaction();
+            foreach (var (network, t) in added)
+                Execute("""
+                    INSERT INTO hour_usage VALUES($k,$h,$r,$s)
+                    ON CONFLICT DO UPDATE SET rx=rx+excluded.rx, tx=tx+excluded.tx
+                    """, ("$k", network), ("$h", ToUnix(hourUtc)), ("$r", t.Received), ("$s", t.Sent));
+            SetSetting(stateName, state);
+            tx.Commit();
+        }
+    }
+
     /// <summary>Hourly traffic, for one network or (null) all of them added together.</summary>
     public IReadOnlyList<HourUsage> GetHours(string? network, DateTime fromUtc, DateTime toUtc) => Query("""
         SELECT hour_utc, sum(rx), sum(tx) FROM hour_usage

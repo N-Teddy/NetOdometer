@@ -2,11 +2,13 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="clr-namespace:NetOdometer.Controls"
+        xmlns:local="clr-namespace:NetOdometer"
         Title="NetOdometer" Icon="Assets/NetOdometer.ico" Width="1080" Height="860" MinWidth="820" MinHeight="560"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal"
         Background="{DynamicResource Page}" Foreground="{DynamicResource Ink}" FontFamily="{StaticResource Body}" FontSize="14">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Show" />
+        <local:ShareConverter x:Key="Share" />
         <Style x:Key="OptionalText" TargetType="TextBlock">
             <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger></Style.Triggers>
         </Style>
@@ -16,7 +18,7 @@
         </Style>
         <DataTemplate x:Key="ShareBar">
             <Grid Height="4" Margin="0,7,0,0">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding Share}" /><ColumnDefinition Width="{Binding Rest}" /></Grid.ColumnDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding Share, Converter={StaticResource Share}}" /><ColumnDefinition Width="{Binding Share, Converter={StaticResource Share}, ConverterParameter=rest}" /></Grid.ColumnDefinitions>
                 <Border Grid.ColumnSpan="2" Background="{DynamicResource Line}" CornerRadius="2" />
                 <Border Background="{DynamicResource Download}" CornerRadius="2" />
             </Grid>
@@ -55,7 +57,7 @@
                         </StackPanel>
                         <StackPanel Margin="0,12,0,0" Visibility="{Binding ShowLimit, Converter={StaticResource Show}}">
                             <Grid Height="8">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding LimitUsed}" /><ColumnDefinition Width="{Binding LimitLeft}" /></Grid.ColumnDefinitions>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding LimitUsed, Converter={StaticResource Share}}" /><ColumnDefinition Width="{Binding LimitUsed, Converter={StaticResource Share}, ConverterParameter=rest}" /></Grid.ColumnDefinitions>
                                 <Border Grid.ColumnSpan="2" Background="{StaticResource PanelLine}" CornerRadius="4" />
                                 <Border CornerRadius="4">
                                     <Border.Style>

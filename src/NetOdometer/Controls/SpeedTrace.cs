@@ -1,13 +1,12 @@
 using System.Windows;
 using System.Windows.Media;
+using NetOdometer.Core;
 
 namespace NetOdometer.Controls;
 
 /// <summary>The last minute of download and upload speed.</summary>
 public sealed class SpeedTrace : FrameworkElement
 {
-    public const int Capacity = 60;
-
     public static readonly DependencyProperty SamplesProperty = Register<IReadOnlyList<(double Down, double Up)>>(nameof(Samples));
     public static readonly DependencyProperty DownloadBrushProperty = Register<Brush>(nameof(DownloadBrush));
     public static readonly DependencyProperty UploadBrushProperty = Register<Brush>(nameof(UploadBrush));
@@ -30,7 +29,7 @@ public sealed class SpeedTrace : FrameworkElement
 
         // Never scale below 100 kB/s, or background chatter would look like heavy use.
         var max = Math.Max(100_000, samples.Max(s => Math.Max(s.Down, s.Up))) * 1.08;
-        Point At(int i, double v) => new(w - (samples.Count - 1 - i) * w / (Capacity - 1), h - v / max * (h - 2));
+        Point At(int i, double v) => new(w - (samples.Count - 1 - i) * w / (MainViewModel.SpeedSamples - 1), h - v / max * (h - 2));
 
         StreamGeometry Line(Func<(double Down, double Up), double> pick, bool area)
         {

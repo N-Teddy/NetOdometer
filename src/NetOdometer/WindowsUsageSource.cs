@@ -1,7 +1,8 @@
 using System.Net.NetworkInformation;
+using NetOdometer.Core;
 using Windows.Networking.Connectivity;
 
-namespace NetOdometer.Core;
+namespace NetOdometer;
 
 /// <summary>Reads the usage history Windows keeps for every network. Needs no admin rights.</summary>
 public sealed class WindowsUsageSource : IUsageSource
