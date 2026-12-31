@@ -3,6 +3,7 @@ using Android.Content;
 using Android.Net;
 using Android.Provider;
 using NetOdometer.Core;
+using Network = NetOdometer.Core.Network;
 
 namespace NetOdometer.Droid;
 
@@ -16,7 +17,7 @@ internal sealed class AndroidUsageSource : IUsageSource
     public static readonly Network Mobile = new("android:mobile", "Mobile data", NetworkKind.Mobile);
     public static readonly Network Wired = new("android:ethernet", "Ethernet", NetworkKind.Ethernet);
 
-    private const int RemovedApps = -4, Tethering = -5, System = 1000;
+    private const int RemovedApps = -4, Tethering = -5, SystemUid = 1000;
 
     private readonly Context _context;
     private readonly NetworkStatsManager _stats;
@@ -101,8 +102,7 @@ internal sealed class AndroidUsageSource : IUsageSource
     {
         RemovedApps => AndroidAppCatalog.Removed,
         Tethering => AndroidAppCatalog.Tethering,
-        < System => "System",
-        System => "System",
+        <= SystemUid => "System",
         _ => _context.PackageManager!.GetPackagesForUid(uid)?.Order(StringComparer.Ordinal).FirstOrDefault() ?? AndroidAppCatalog.Removed,
     };
 

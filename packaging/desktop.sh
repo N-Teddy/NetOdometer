@@ -7,7 +7,7 @@ version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
 out=artifacts/$rid
 mkdir -p "$out" artifacts/downloads
 dotnet publish src/NetOdometer.Desktop -c Release -r "$rid" --self-contained -p:PublishSingleFile=true \
-  -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o "$out/publish"
+  -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o "$out/publish"
 
 if [[ $rid == osx-* ]]; then
   app=$out/NetOdometer.app

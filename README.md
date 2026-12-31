@@ -1,60 +1,100 @@
 # NetOdometer
 
-An odometer for your internet connection. NetOdometer sits in the Windows tray and shows how much data this PC has used: on each Wi-Fi network, in each program, and overall.
+An odometer for your internet connection. NetOdometer shows how much data the device it runs on has used: on each network, in each app, and overall. It runs on Windows, Android phones and tablets, Android TV, Linux and macOS.
 
 ![The dashboard in dark mode, with made-up data](docs/dashboard-dark.png)
 
 ## What it does
 
-- **Counts per network.** Home, office and phone hotspot each get their own total, and there is one for everything together. Wired and mobile connections count too.
-- **Shows history** by day, week, month and year. Click a bar to look closer.
-- **Shows which programs** used the data.
+- **Counts per network**, with one total for everything together.
+- **Shows history** by day, week, month and year. Pick a bar to look closer.
+- **Shows which apps** used the data, on Windows and Android.
 - **Shows live speed**, and the drums turn as data flows.
 - **Warns you** at 80% and 100% of a monthly limit you set for a network.
-- **Starts with a past.** Windows already keeps up to about two months of usage records. NetOdometer imports them on first run, then keeps its own copy for good.
 
-It needs no administrator rights, and nothing leaves your PC.
+Nothing leaves your device, and it needs no administrator rights. The Android app doesn't even ask for internet access.
 
-![The dashboard in light mode with a monthly limit, with made-up data](docs/dashboard-light.png)
+## Get it
 
-## Run it
+Downloads for every system are on the [releases page](https://github.com/N-Teddy/NetOdometer/releases/latest).
 
-You need Windows 10 (version 2004) or 11, and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) to build.
+| | Windows 10 and 11 | Android 7 and later, Android TV, Google TV, Fire TV | Linux | macOS 14 and later |
+|---|---|---|---|---|
+| Usage from before you installed it | About two months | As far back as Android keeps it, usually a few weeks to three months | No | No |
+| Usage per app | Yes | Yes | No | No |
+| Networks | Each Wi-Fi network by name, wired, mobile | Wi-Fi, mobile data, wired | Each Wi-Fi network by name, wired | Wi-Fi, wired |
+| Counts while it is closed | Yes | Yes | Until the computer restarts | Until the computer restarts |
 
-```powershell
-git clone https://github.com/N-Teddy/NetOdometer.git
-cd NetOdometer
-dotnet publish src/NetOdometer -c Release -o artifacts/app
-.\artifacts\app\NetOdometer.exe
+Linux and macOS keep no usage history of their own, so there NetOdometer starts at login and counts for itself.
+
+It can't be made for iPhone and iPad, where apps can't read this history, or for Samsung, LG, Roku and Apple TVs, which don't let apps see the TV's data use.
+
+### Windows
+
+Unzip the download and open `NetOdometer.exe`. The first run turns on "Start with Windows", which you can turn off in Settings.
+
+### Android phone or tablet
+
+1. Open the `.apk` file on the device and allow the installation when Android asks.
+2. In NetOdometer, tap **Open settings** and turn on usage access for it.
+
+On Android 13 and later the switch can be greyed out for apps from outside the Play Store. If so, open Settings, Apps, NetOdometer, then the three-dot menu, and choose **Allow restricted settings**.
+
+### Android TV, Google TV or Fire TV
+
+Copy the `.apk` to the TV with a USB stick or an app such as Downloader or Send Files to TV, and open it there. Then turn on usage access as above. Everything works with the remote.
+
+Some TVs have no usage access screen. With a computer that has [adb](https://developer.android.com/tools/adb), run this once:
+
+```
+adb shell appops set io.github.n_teddy.netodometer GET_USAGE_STATS allow
 ```
 
-The first run turns on "Start with Windows". You can turn it off in Settings (the gear). Closing the window keeps NetOdometer counting; use the tray icon to open it again or exit.
+### Linux
 
-To try it with made-up data, run `NetOdometer.exe --demo`.
+```sh
+tar -xzf NetOdometer-*-linux-x64.tar.gz
+netodometer/install.sh
+```
+
+It is then in your applications menu. Use the `linux-arm64` download on a Raspberry Pi or another ARM computer.
+
+### macOS
+
+Unzip the download (`arm64` for Apple silicon, `x64` for Intel) and move NetOdometer to Applications. It isn't signed with a paid Apple certificate, so macOS blocks it the first time: open System Settings, Privacy & Security, and choose **Open Anyway**.
 
 ## What the figures mean
 
-- They cover **this PC only**. Other devices talk to the router directly, so no app on this PC can count them.
-- They cover **everything sent and received over the network**, including traffic that stays at home, such as copying files to another PC. Windows does not record the two separately.
-- VPN traffic counts once, on the Wi-Fi or wired connection that carries it. NetOdometer skips the virtual adapters that common VPNs add.
-- 1 GB is 1,000 MB, as on most data plans. Windows Settings may divide by 1,024 and show slightly smaller numbers.
-- "Not identified by Windows" is traffic that Windows recorded without naming a program.
+- They cover **this device only**. Other devices talk to the router directly, so an app here can't count them.
+- They cover **everything sent and received over the network**, including traffic that stays at home, such as copying files to another computer.
+- VPN traffic counts once, on the connection that carries it.
+- 1 GB is 1,000 MB, as on most data plans. Your system's settings may divide by 1,024 and show slightly smaller numbers.
+- Android tells apps the name of a Wi-Fi network only if they may see your location. NetOdometer doesn't ask for that, so it counts all Wi-Fi together. Recent versions of macOS hide the name too.
 
-History is stored in `%LOCALAPPDATA%\NetOdometer\usage.db`. Delete that file while the app is closed to start over.
+![The dashboard in light mode with a monthly limit, with made-up data](docs/dashboard-light.png)
 
 ## Develop
 
-```powershell
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and `dotnet workload install android` for the Android app.
+
+```sh
 dotnet test --project tests/NetOdometer.Tests
-dotnet run --project src/NetOdometer -- --demo
+dotnet test --project tests/NetOdometer.UiTests
+dotnet run --project src/NetOdometer.Desktop -- --demo   # Linux, macOS or Windows, with made-up data
+dotnet run --project src/NetOdometer -- --demo           # the Windows app
 ```
 
 | Folder | Contents |
 |---|---|
-| `src/NetOdometer.Core` | Reading Windows' records, the SQLite history, periods, limits |
-| `src/NetOdometer` | The WPF window, tray icon and drawn controls |
-| `tests/NetOdometer.Tests` | Tests for the core |
+| `src/NetOdometer.Core` | The SQLite history, periods, limits and dashboard logic, shared by every version |
+| `src/NetOdometer` | The Windows app (WPF) |
+| `src/NetOdometer.Shared` | The dashboard for the other systems (Avalonia) |
+| `src/NetOdometer.Desktop` | The Linux and macOS app |
+| `src/NetOdometer.Android` | The Android and Android TV app |
+| `checks` | Scripts that use the finished apps on real systems, run by GitHub Actions |
+
+History is stored in `usage.db`: in `%LOCALAPPDATA%\NetOdometer` on Windows, `~/.local/share/NetOdometer` on Linux and `~/Library/Application Support/NetOdometer` on macOS. Delete it while the app is closed to start over.
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE). The Barlow typeface is under the [SIL Open Font License](src/NetOdometer.Shared/Assets/Fonts/OFL.txt).
