@@ -90,7 +90,7 @@ if (( counted < size )); then
   echo "What Android itself counted:"
   adb shell "cat /proc/net/dev; ip route get 10.0.2.2; dumpsys connectivity | grep -E 'NetworkAgentInfo|Active default'; dumpsys netstats | head -40" | cut -c1-230
 fi
-if [[ $(query "SELECT count(*) FROM hour_usage WHERE network IN ('android:wifi','android:mobile')") != 0 ]]; then
+if (( $(query "SELECT coalesce(sum(rx),0) FROM hour_usage WHERE network IN ('android:wifi','android:mobile')") >= size )); then # Android has no app records for cables
   # The download ran as Android's own shell, which does next to nothing else.
   shell=$(query "SELECT coalesce(sum(rx),0) FROM app_usage WHERE app='com.android.shell'")
   echo "the app that downloaded is down for $shell bytes"
