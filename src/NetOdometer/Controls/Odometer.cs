@@ -3,30 +3,36 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Media;
+using NetOdometer.Core;
 
 namespace NetOdometer.Controls;
 
 /// <summary>
 /// A mechanical odometer. The drums roll to each new value, and a drum only moves
 /// while the one to its right passes from 9 to 0, as on a real one.
+/// Only the last drum is ivory: it is the one that turns while data flows.
 /// </summary>
 public sealed class Odometer : FrameworkElement
 {
     private const int Decimals = 3, MinWholeDrums = 4;
-    private const double DrumWidth = 50, DrumHeight = 76, Gap = 4, PointWidth = 14, FontSize = 58;
-    private const double Lower = 3; // Bahnschrift digits sit high in their line box
+    // The mockup works everything out from the height of a drum. These are its figures at 78, to the nearest pixel.
+    private const double DrumHeight = 78, DrumWidth = 52, Gap = 4, Corner = 6, PointSize = 8, FontSize = 62.4, UnitGap = 7, UnitSize = 28;
+    private const double Foot = 70; // the point and the unit stand on this line, a little under the digits
 
-    private static readonly Typeface Face = new(new FontFamily("Bahnschrift, Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-    private static readonly Brush Ivory = Frozen(0xF3, 0xEF, 0xE2), Dim = Frozen(0x4F, 0x74, 0x7B), Ink = Frozen(0x12, 0x2A, 0x30);
-    private static readonly Brush DarkDrum = Cylinder(Color.FromRgb(0x05, 0x14, 0x18), Color.FromRgb(0x12, 0x2C, 0x33));
-    private static readonly Brush LightDrum = Cylinder(Color.FromRgb(0xA9, 0xA6, 0x99), Color.FromRgb(0xF6, 0xF2, 0xE6));
+    private static readonly Typeface Face = new(Ui.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+    private static readonly Typeface UnitFace = new(Ui.Font, FontStyles.Normal, FontWeights.Medium, FontStretches.Normal);
+    private static readonly Brush Ivory = Frozen(0xF3, 0xEF, 0xE2), Dim = Frozen(0x4F, 0x74, 0x7B), Part = Frozen(0xBD, 0xCF, 0xCE), Live = Frozen(0xCC, 0x64, 0x0F);
+    private static readonly Brush DarkDrum = Cylinder(0x020C0E, 0x0A2228, 0x133239), LiveDrum = Cylinder(0xA19E91, 0xE7E3D6, 0xF7F3E7);
+    private static readonly Pen DarkEdge = Edge(0.45), LiveEdge = Edge(0.25);
 
     public static readonly DependencyProperty ValueProperty = DependencyProperty.Register(nameof(Value), typeof(double), typeof(Odometer),
         new FrameworkPropertyMetadata(0d, (d, e) => ((Odometer)d).RollTo((double)e.NewValue)));
+    public static readonly DependencyProperty UnitProperty = DependencyProperty.Register(nameof(Unit), typeof(string), typeof(Odometer),
+        new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsMeasure, (d, _) => ((Odometer)d).Rebuild()));
 
     private readonly List<(DrawingVisual Lit, DrawingVisual Dim)> _drums = [];
     private ContainerVisual? _face;
-    private double _shown, _from, _target;
+    private double _shown, _from, _target, _width;
     private TimeSpan _duration, _lastFrame;
     private TimeSpan? _startedAt;
     private bool _rolling;
@@ -40,6 +46,8 @@ public sealed class Odometer : FrameworkElement
     }
 
     public double Value { get => (double)GetValue(ValueProperty); set => SetValue(ValueProperty, value); }
+    /// <summary>What the drums count, written after them: GB, or Go in French.</summary>
+    public string Unit { get => (string)GetValue(UnitProperty); set => SetValue(UnitProperty, value); }
 
     private int WholeDrums => Math.Max(MinWholeDrums, ((long)Math.Max(_shown, _target)).ToString(CultureInfo.InvariantCulture).Length);
 
@@ -48,7 +56,7 @@ public sealed class Odometer : FrameworkElement
         var drums = WholeDrums;
         var before = _target;
         _target = Math.Round(Math.Max(0, double.IsFinite(value) ? value : 0), Decimals);
-        AutomationProperties.SetName(this, $"{_target.ToString("0.000", CultureInfo.CurrentCulture)} gigabytes");
+        Say();
         if (_target == before) return; // too little new traffic to move the last drum
         if (!IsVisible || !SystemParameters.ClientAreaAnimation) { Finish(); }
         else
@@ -61,6 +69,8 @@ public sealed class Odometer : FrameworkElement
         }
         if (WholeDrums != drums) { InvalidateMeasure(); Turn(); }
     }
+
+    private void Say() => AutomationProperties.SetName(this, Words.Format("gbSays", _target.ToString("0.000", CultureInfo.CurrentCulture)));
 
     private void OnFrame(object? sender, EventArgs e)
     {
@@ -82,13 +92,18 @@ public sealed class Odometer : FrameworkElement
         Turn();
     }
 
-    protected override Size MeasureOverride(Size available) =>
-        new((WholeDrums + Decimals) * (DrumWidth + Gap) - Gap + PointWidth, DrumHeight);
+    protected override Size MeasureOverride(Size available)
+    {
+        if (_face is null) Build();
+        return new(_width, DrumHeight);
+    }
 
     protected override int VisualChildrenCount => _face is null ? 0 : 1;
     protected override Visual GetVisualChild(int index) => _face ?? throw new ArgumentOutOfRangeException(nameof(index));
 
-    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi) { Build(); Turn(); }
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi) => Rebuild();
+
+    private void Rebuild() { Build(); Turn(); Say(); InvalidateMeasure(); }
 
     /// <summary>Draws each drum once. Rolling then only slides the digits, which costs next to nothing.</summary>
     private void Build()
@@ -103,26 +118,37 @@ public sealed class Odometer : FrameworkElement
         {
             if (i == whole)
             {
+                // A small square point.
                 var point = new DrawingVisual();
-                using (var dc = point.RenderOpen())
-                {
-                    var text = Text(CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator, Ivory, dpi);
-                    dc.DrawText(text, new(x - Gap / 2 + (PointWidth - text.Width) / 2, (DrumHeight - text.Height) / 2 + Lower));
-                }
+                using (var dc = point.RenderOpen()) dc.DrawRoundedRectangle(Ivory, null, new(x, Foot - PointSize, PointSize, PointSize), 1, 1);
                 _face.Children.Add(point);
-                x += PointWidth;
+                x += PointSize + Gap;
             }
-            var isDecimal = i >= whole;
-            var drum = new DrawingVisual { Offset = new(x, 0), Clip = new RectangleGeometry(new(0, 0, DrumWidth, DrumHeight), 5, 5) };
-            using (var dc = drum.RenderOpen()) dc.DrawRectangle(isDecimal ? LightDrum : DarkDrum, null, new(0, 0, DrumWidth, DrumHeight));
-            var lit = Digits(isDecimal ? Ink : Ivory, dpi);
+            var last = i == whole + Decimals - 1;
+            var box = new Rect(0, 0, DrumWidth, DrumHeight);
+            var drum = new DrawingVisual { Offset = new(x, 0), Clip = new RectangleGeometry(box, Corner, Corner) };
+            using (var dc = drum.RenderOpen()) dc.DrawRectangle(last ? LiveDrum : DarkDrum, null, box);
+            var lit = Digits(last ? Live : i >= whole ? Part : Ivory, dpi);
             var dim = Digits(Dim, dpi);
+            var edge = new DrawingVisual();
+            using (var dc = edge.RenderOpen()) dc.DrawRoundedRectangle(null, last ? LiveEdge : DarkEdge, new(0.5, 0.5, DrumWidth - 1, DrumHeight - 1), Corner - 0.5, Corner - 0.5);
             drum.Children.Add(lit);
             drum.Children.Add(dim);
+            drum.Children.Add(edge);
             _face.Children.Add(drum);
             _drums.Add((lit, dim));
             x += DrumWidth + Gap;
         }
+        x -= Gap;
+        if (Unit.Length > 0)
+        {
+            var text = new FormattedText(Unit, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, UnitFace, UnitSize, Ivory, dpi);
+            var unit = new DrawingVisual();
+            using (var dc = unit.RenderOpen()) dc.DrawText(text, new(x + UnitGap, Foot - text.Baseline));
+            _face.Children.Add(unit);
+            x += UnitGap + Math.Ceiling(text.WidthIncludingTrailingWhitespace);
+        }
+        _width = x;
         AddVisualChild(_face);
     }
 
@@ -134,7 +160,7 @@ public sealed class Odometer : FrameworkElement
         for (var d = 0; d <= 10; d++)
         {
             var text = Text((d % 10).ToString(CultureInfo.InvariantCulture), brush, dpi);
-            dc.DrawText(text, new((DrumWidth - text.Width) / 2, (DrumHeight - text.Height) / 2 + Lower + d * DrumHeight));
+            dc.DrawText(text, new((DrumWidth - text.Width) / 2, (DrumHeight - text.Height) / 2 + d * DrumHeight));
         }
         return strip;
     }
@@ -170,15 +196,24 @@ public sealed class Odometer : FrameworkElement
     }
 
     private static FormattedText Text(string s, Brush brush, double dpi) =>
-        new(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Face, FontSize, brush, dpi);
+        new(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, FontSize, brush, dpi);
 
     private static Brush Frozen(byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromRgb(r, g, b)); x.Freeze(); return x; }
 
-    private static Brush Cylinder(Color edge, Color middle)
+    private static Color Rgb(int value) => Color.FromRgb((byte)(value >> 16), (byte)(value >> 8), (byte)value);
+
+    private static Brush Cylinder(int edge, int side, int middle)
     {
-        var b = new LinearGradientBrush([new(edge, 0), new(middle, 0.32), new(middle, 0.68), new(edge, 1)], 90);
+        var b = new LinearGradientBrush([new(Rgb(edge), 0), new(Rgb(side), 0.24), new(Rgb(middle), 0.5), new(Rgb(side), 0.76), new(Rgb(edge), 1)], 90);
         b.Freeze();
         return b;
+    }
+
+    private static Pen Edge(double strength)
+    {
+        var pen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(strength * 255), 0, 0, 0)), 1);
+        pen.Freeze();
+        return pen;
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
@@ -19,6 +20,7 @@ public partial class App : Application
     private Forms.NotifyIcon? _tray;
     private string? _forcedTheme;
     private EventHandler? _clockChanged;
+    private Action? _wordsChanged;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -52,16 +54,21 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        // --language fr shows the app in a language other than the one chosen, without changing the choice.
+        Words.Changed += KeepCulture;
+        if (Option(e.Args, "--language") is { } language) Words.Use(language); else Words.Start(_store);
+
         IUsageSource source = demo ? new DemoUsageSource(TimeProvider.System) : new WindowsUsageSource();
         var model = new MainViewModel(source, _store, TimeProvider.System, new AppCatalog());
-        // --update-feed and --update-now are for trying an update before it is released.
-        var updates = demo ? null : new Updates(_store, TimeProvider.System, new WindowsInstaller(Quit), Option(e.Args, "--update-feed") is { } feed ? new(feed) : null);
+        // --update-feed and --update-now are for trying an update before it is released; --demo --update makes one up.
+        var updates = !demo ? new Updates(_store, TimeProvider.System, new WindowsInstaller(Quit), Option(e.Args, "--update-feed") is { } feed ? new(feed) : null)
+            : e.Args.Contains("--update") ? DemoRelease.Offer(_store) : null;
         _window = new MainWindow(model, updates);
         MainWindow = _window;
 
         if (capture is not null)
         {
-            await CaptureAsync(model, capture, e.Args);
+            await CaptureAsync(model, updates, capture, e.Args);
             Quit();
             return;
         }
@@ -77,10 +84,21 @@ public partial class App : Application
         if (!e.Args.Contains("--tray")) ShowWindow();
         await model.StartAsync();
         if (updates is null) return;
-        await Task.Run(WindowsInstaller.CleanUp);
+        if (!demo) await Task.Run(WindowsInstaller.CleanUp);
         await updates.StartAsync();
         if (e.Args.Contains("--update-now")) await updates.InstallAsync();
     }
+
+    /// <summary>
+    /// Makes the language's way of writing numbers and dates the thread's own. The dispatcher gives every piece of
+    /// work the thread's own culture, and a change made inside async code is undone when that code first waits,
+    /// so the change is made again here, from plain code the dispatcher runs before anything else.
+    /// </summary>
+    private void KeepCulture() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send, () =>
+    {
+        if (CultureInfo.DefaultThreadCurrentCulture is { } culture) CultureInfo.CurrentCulture = culture;
+        if (CultureInfo.DefaultThreadCurrentUICulture is { } language) CultureInfo.CurrentUICulture = language;
+    });
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool AllowSetForegroundWindow(int processId);
@@ -91,27 +109,34 @@ public partial class App : Application
     private void CreateTray(MainViewModel model)
     {
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Open NetOdometer", null, (_, _) => ShowWindow());
-        menu.Items.Add("Exit", null, (_, _) => Quit());
+        var open = menu.Items.Add("", null, (_, _) => ShowWindow());
+        var exit = menu.Items.Add("", null, (_, _) => Quit());
         using var stream = GetResourceStream(new Uri("Assets/NetOdometer.ico", UriKind.Relative)).Stream;
-        _tray = new Forms.NotifyIcon
+        var tray = _tray = new Forms.NotifyIcon
         {
             Icon = new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize),
-            Text = "NetOdometer",
             ContextMenuStrip = menu,
             Visible = true,
         };
-        _tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) ShowWindow(); };
-        _tray.BalloonTipClicked += (_, _) => ShowWindow();
-        model.TodayChanged += t => _tray.Text = $"NetOdometer\nToday: {ByteText.Size(t.Total)}";
-        model.LimitReached += a => _tray.ShowBalloonTip(10_000,
-            a.Percent >= 100 ? $"{a.Network.Name} is over its limit" : $"{a.Network.Name} has used {a.Percent}% of its limit",
-            $"{ByteText.Size(a.Used)} used this month. The limit is {ByteText.Size(a.Limit)}.", Forms.ToolTipIcon.Warning);
+        Traffic? today = null;
+        void Label()
+        {
+            (open.Text, exit.Text) = (Words.Get("tray.open"), Words.Get("tray.exit"));
+            tray.Text = today is { } used ? $"NetOdometer\n{Words.Format("tray.today", ByteText.Size(used.Total))}" : "NetOdometer";
+        }
+        Label();
+        Words.Changed += _wordsChanged = Label; // the menu and the tip follow the language chosen in Settings
+        tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) ShowWindow(); };
+        tray.BalloonTipClicked += (_, _) => ShowWindow();
+        model.TodayChanged += t => { today = t; Label(); };
+        model.LimitReached += a => tray.ShowBalloonTip(10_000,
+            a.Percent >= 100 ? Words.Format("alert.over", Words.Name(a.Network)) : Words.Format("alert.used", Words.Name(a.Network), Words.Percent(a.Percent)),
+            Words.Format("alert.text", ByteText.Size(a.Used), ByteText.Size(a.Limit)), Forms.ToolTipIcon.Warning);
         _window!.HiddenToTray += () =>
         {
             if (_store!.GetSetting("told-about-tray") is not null) return;
             _store.SetSetting("told-about-tray", "yes");
-            _tray.ShowBalloonTip(8_000, "NetOdometer is still counting", "Open it or exit from its icon near the clock.", Forms.ToolTipIcon.Info);
+            tray.ShowBalloonTip(8_000, Words.Get("tray.stillTitle"), Words.Get("tray.stillText"), Forms.ToolTipIcon.Info);
         };
     }
 
@@ -153,6 +178,8 @@ public partial class App : Application
     {
         SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
         SystemEvents.TimeChanged -= _clockChanged;
+        Words.Changed -= _wordsChanged;
+        Words.Changed -= KeepCulture;
         _tray?.Dispose();
         _store?.Dispose();
         base.OnExit(e);
@@ -174,18 +201,42 @@ public partial class App : Application
         return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
     }
 
-    /// <summary>Saves a picture of the window and quits: --capture file.png [--period day] [--network "Home"] [--limit 100] [--size 1080x860].</summary>
-    private async Task CaptureAsync(MainViewModel model, string file, string[] args)
+    /// <summary>
+    /// Saves a picture of the window and quits: --capture file.png [--size 1080x860] [--wait 6] [--language fr]
+    /// [--period day] [--step -1] [--network "Home"] [--limit 100] [--apps] [--read 12] [--update [busy]]
+    /// [--settings] [--limit-card [--limit-text abc]] [--tour 1] [--choose fr] [--scroll 300].
+    /// </summary>
+    private async Task CaptureAsync(MainViewModel model, Updates? updates, string file, string[] args)
     {
-        if (Option(args, "--size")?.Split('x') is [var w, var h]) { _window!.Width = double.Parse(w); _window.Height = double.Parse(h); }
-        _window!.ShowActivated = false;
+        var window = _window!;
+        if (Option(args, "--size")?.Split('x') is [var w, var h]) { window.Width = double.Parse(w); window.Height = double.Parse(h); }
+        window.ShowActivated = false;
+        window.OffersTour = false;
         ShowWindow();
         await model.StartAsync();
         if (Option(args, "--network") is { } name && model.Choices.FirstOrDefault(c => c.Name == name) is { Key: not null } choice) model.SelectNetwork(choice.Key);
         if (Option(args, "--limit") is { } limit && ByteText.TryParseGB(limit, out var bytes)) await model.SetLimitAsync(bytes);
         if (Enum.TryParse<PeriodKind>(Option(args, "--period"), true, out var kind)) model.Kind = kind;
-        await Task.Delay(TimeSpan.FromSeconds(double.TryParse(Option(args, "--wait"), out var s) ? s : 6));
-        var root = _window.Root;
+        if (int.TryParse(Option(args, "--step"), out var steps)) for (var i = 0; i < Math.Abs(steps); i++) model.Step(Math.Sign(steps));
+        if (args.Contains("--apps")) model.ToggleAllApps();
+        if (updates is not null)
+        {
+            await updates.StartAsync();
+            if (Option(args, "--update") == "busy") _ = updates.InstallAsync();
+        }
+        if (Option(args, "--choose") is { } language) window.ChooseLanguage(language); // as the row in Settings does
+
+        var wait = TimeSpan.FromSeconds(double.TryParse(Option(args, "--wait"), out var s) ? s : 6);
+        await Task.Delay(wait - TimeSpan.FromSeconds(1) > TimeSpan.Zero ? wait - TimeSpan.FromSeconds(1) : TimeSpan.Zero);
+        // What opens over the window goes up last, once the figures under it are in.
+        if (int.TryParse(Option(args, "--read"), out var bar)) window.Chart.Read(bar);
+        if (args.Contains("--settings")) window.OpenSettings();
+        if (args.Contains("--limit-card")) window.OpenLimit(Option(args, "--limit-text"));
+        if (int.TryParse(Option(args, "--tour"), out var stop)) window.StartTour(stop - 1);
+        if (double.TryParse(Option(args, "--scroll"), out var down)) { window.MainScroll.ScrollToVerticalOffset(down); window.PageScroll.ScrollToVerticalOffset(down); }
+        await Task.Delay(TimeSpan.FromSeconds(1));
+
+        var root = window.Root;
         var image = new RenderTargetBitmap((int)(root.ActualWidth * 1.5), (int)(root.ActualHeight * 1.5), 144, 144, PixelFormats.Pbgra32);
         image.Render(root);
         var png = new PngBitmapEncoder();

@@ -10,17 +10,35 @@ public sealed record NetworkChoice(string? Key, string Name)
     public override string ToString() => Name;
 }
 
+/// <summary>A network or a program in a list. Shares are of the busiest row in the same list, from 0 to 1.</summary>
 public sealed record UsageRow(string Key, string Name, string Detail, string Size, double Share, object? Icon, bool IsSelected)
 {
     public string Initial => Name.Length > 0 ? Name[..1].ToUpperInvariant() : "?";
     public bool HasIcon => Icon is not null;
+    public double DownShare { get; init; }
+    public double UpShare { get; init; }
+    /// <summary>The first row of the networks: all of them together.</summary>
+    public bool IsAll { get; init; }
+    public NetworkKind Kind { get; init; }
+    public bool IsConnected { get; init; }
+    /// <summary>Where the network's monthly limit stands now, such as "84% of 70 GB", or null.</summary>
+    public string? LimitNote { get; init; }
+    /// <summary>The same in fewer words, for a narrow screen.</summary>
+    public string? LimitNoteShort { get; init; }
+    /// <summary>0 = fine, 1 = close to the limit, 2 = over it.</summary>
+    public int LimitLevel { get; init; }
+    public bool HasLimitNote => LimitNote is not null;
+    /// <summary>The name in fewer words where a language has them, for a narrow screen.</summary>
+    public string ShortName => IsAll ? Words.Get("allNetsShort") : Name;
 }
+
+/// <summary>A level to measure the bars against: the daily allowance of a limit, or the average.</summary>
+public sealed record ChartReference(double Bytes, string Text);
 
 /// <summary>Everything the dashboard shows and does, shared by the apps on every platform.</summary>
 public sealed class MainViewModel : INotifyPropertyChanged
 {
     public const int SpeedSamples = 60;
-    private const int ProgramsShownAtFirst = 8;
     private const long CatchUpBytes = 5_000_000;
     private static readonly TimeSpan CatchUpAfter = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan SyncWhenVisible = TimeSpan.FromSeconds(60), SyncInTray = TimeSpan.FromMinutes(5);
@@ -69,7 +87,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     /// <summary>Raised after each sync with today's traffic on all networks.</summary>
     public event Action<Traffic>? TodayChanged;
 
-    public IReadOnlyList<NetworkChoice> Choices { get; private set => Set(ref field, value); } = [new(null, "All networks")];
+    /// <summary>Names the device in a few lines, such as "this phone".</summary>
+    public DeviceKind Device { get; set; }
+    /// <summary>How many programs the list holds before "Show all".</summary>
+    public int ProgramsShown { get; set; } = 6;
+
+    public IReadOnlyList<NetworkChoice> Choices { get; private set => Set(ref field, value); } = [new(null, Words.Get("allNetsRow"))];
     public string? SelectedKey { get; private set; }
     public NetworkChoice? SelectedChoice
     {
@@ -85,6 +108,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public Period Period { get; private set; }
     public PeriodKind Kind { get => Period.Kind; set { if (value != Period.Kind) Show(Period.Containing(value, Period.Contains(_today) ? _today : Period.Start)); } }
     public bool CanGoForward => !Period.Contains(_today) && Period.Start < _today;
+    /// <summary>The period by its date, for between the two arrows.</summary>
+    public string Title => Period.Title();
+    /// <summary>The way back to the present, or null when it is on screen.</summary>
+    public string? BackText => Period.Contains(_today) ? null : Words.Format("backTo", Words.Get($"now.{Kind}"));
+    /// <summary>The same in two words, for where room is short.</summary>
+    public string? BackShort => Period.Contains(_today) ? null : Words.Capital(Words.Get($"now.{Kind}"));
 
     public double TotalGB { get; private set => Set(ref field, value); }
     public string Caption { get; private set => Set(ref field, value); } = "";
@@ -96,11 +125,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public IReadOnlyList<UsageRow> AppRows { get; private set => Set(ref field, value); } = [];
     public bool ShowAllApps { get; private set; }
     public string? MoreAppsText { get; private set => Set(ref field, value); }
-    public string ProgramsTitle => char.ToUpperInvariant(_source.ProgramWord[0]) + _source.ProgramWord[1..];
+    /// <summary>"All 12 apps", for a screen that lists the rest elsewhere. Null when the list already has them all.</summary>
+    public string? AllAppsText { get; private set => Set(ref field, value); }
+    public int AppCount { get; private set => Set(ref field, value); }
+    public string ProgramsTitle => Words.Get(_source.ProgramWord + ".head");
     /// <summary>Shown in place of the programs list when there is nothing to list.</summary>
     public string? ProgramsNote { get; private set => Set(ref field, value); }
     public string? EmptyText { get; private set => Set(ref field, value); }
     public string? HistoryNote { get; private set => Set(ref field, value); }
+    public ChartReference? Reference { get; private set => Set(ref field, value); }
+    /// <summary>"on Home": the network the live speed belongs to, or null when nothing is connected.</summary>
+    public string? ConnectedText { get; private set => Set(ref field, value); }
 
     public string DownSpeed { get; private set => Set(ref field, value); } = ByteText.Speed(0);
     public string UpSpeed { get; private set => Set(ref field, value); } = ByteText.Speed(0);
@@ -110,8 +145,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool CanSetLimit => SelectedKey is not null;
     public string LimitButtonText { get; private set => Set(ref field, value); } = "";
     public long? Limit { get; private set; }
+    /// <summary>True when the scale is shown: a network with a limit, in the month view.</summary>
     public bool ShowLimit { get; private set => Set(ref field, value); }
+    /// <summary>Shown beside the button when there is no scale to show.</summary>
+    public string? LimitHint { get; private set => Set(ref field, value); }
     public string LimitText { get; private set => Set(ref field, value); } = "";
+    /// <summary>The strong start of <see cref="LimitText"/>, and the rest of it.</summary>
+    public string LimitLead { get; private set => Set(ref field, value); } = "";
+    public string LimitRest { get; private set => Set(ref field, value); } = "";
+    /// <summary>The amounts under the scale: where the first warning comes, and the limit itself.</summary>
+    public string LimitMark { get; private set => Set(ref field, value); } = "";
+    public string LimitEnd { get; private set => Set(ref field, value); } = "";
+    public string LimitSays { get; private set => Set(ref field, value); } = "";
     /// <summary>How much of the limit is used, from 0 to 1.</summary>
     public double LimitUsed { get; private set => Set(ref field, value); }
     /// <summary>0 = fine, 1 = close to the limit, 2 = over it.</summary>
@@ -152,7 +197,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public async Task ReimportAsync()
     {
         try { await Task.Run(_store.ForgetSyncTimes); }
-        catch (Exception e) { Problem = $"Couldn't update the usage history. ({e.Message.Trim()})"; return; }
+        catch (Exception e) { Problem = Words.Format("problem.history", e.Message.Trim()); return; }
         _sync.Restart();
         await SyncAsync();
     }
@@ -200,7 +245,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception e)
         {
-            Problem = $"Couldn't update from this device's usage records, so figures may be out of date. Trying again shortly. ({e.Message.Trim()})";
+            Problem = Words.Format("problem.sync", e.Message.Trim());
         }
     }
 
@@ -219,6 +264,37 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public void Step(int by) { if (by < 0 || CanGoForward) Show(Period.Shift(by)); }
 
+    /// <summary>Back to the day, week, month or year that is running now.</summary>
+    public void GoToNow() { if (!Period.Contains(_today)) Show(Period.Containing(Period.Kind, _today)); }
+
+    /// <summary>Changes the language and says everything again in it.</summary>
+    public Task ChooseLanguageAsync(string code)
+    {
+        Words.Choose(_store, code);
+        return RelabelAsync();
+    }
+
+    /// <summary>Call after the language changed.</summary>
+    public async Task RelabelAsync()
+    {
+        (DownSpeed, UpSpeed) = _samples.Count > 0 ? (ByteText.Speed(_samples[^1].Item1), ByteText.Speed(_samples[^1].Item2)) : (ByteText.Speed(0), ByteText.Speed(0));
+        await RefreshAsync();
+        Notify(null);
+    }
+
+    /// <summary>Small things to remember between runs, such as whether the walkthrough was seen.</summary>
+    public bool Remembers(string name)
+    {
+        try { return _store.GetSetting(name) is not null; }
+        catch (Exception) { return true; } // better not to ask again than to ask every time
+    }
+
+    public void Remember(string name)
+    {
+        try { _store.SetSetting(name, "yes"); }
+        catch (Exception) { }
+    }
+
     /// <summary>Goes one level closer: a month in the year view, or a day in the week and month views.</summary>
     public void Open(Bar bar)
     {
@@ -236,7 +312,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             await Task.Run(() => _store.SetMonthlyLimit(key, bytes));
             await CheckLimitsAsync();
         }
-        catch (Exception e) { Problem = $"Couldn't save the limit. ({e.Message.Trim()})"; }
+        catch (Exception e) { Problem = Words.Format("problem.limit", e.Message.Trim()); }
         await RefreshAsync();
     }
 
@@ -251,26 +327,34 @@ public sealed class MainViewModel : INotifyPropertyChanged
     internal async Task RefreshAsync()
     {
         try { await LoadViewAsync(); }
-        catch (Exception e) { Problem = $"Couldn't read the usage history. Trying again shortly. ({e.Message.Trim()})"; }
+        catch (Exception e) { Problem = Words.Format("problem.read", e.Message.Trim()); }
     }
 
     private async Task LoadViewAsync()
     {
         var id = ++_refresh;
-        var (period, key, today, all) = (Period, SelectedKey, _today, ShowAllApps);
-        Notify(nameof(Kind)); Notify(nameof(CanGoForward));
+        var (period, key, today, all, shownAtFirst) = (Period, SelectedKey, _today, ShowAllApps, ProgramsShown);
+        Notify(nameof(Kind)); Notify(nameof(CanGoForward)); Notify(nameof(Title)); Notify(nameof(BackText)); Notify(nameof(BackShort));
 
         var data = await Task.Run(() =>
         {
             var (from, to) = (_clock.LocalMidnightUtc(period.Start), _clock.LocalMidnightUtc(period.End));
             var hours = _store.GetHours(key, from, to);
             var groups = AppNames.Group(_store.GetApps(key, period.Start, period.End));
-            var shown = all ? groups : groups.Take(ProgramsShownAtFirst).ToList();
+            var shown = all ? groups : groups.Take(shownAtFirst).ToList();
             var top = groups.Count > 0 ? groups[0].Traffic.Total : 0;
+            var networks = _store.GetNetworkTotals(from, to);
+            // The list tells where each limit stands now, so it stays quiet while an earlier period is on screen.
+            var month = Period.Containing(PeriodKind.Month, today);
+            var thisMonth = !period.Contains(today) ? null
+                : period == month ? networks : _store.GetNetworkTotals(_clock.LocalMidnightUtc(month.Start), _clock.LocalMidnightUtc(month.End));
             return (
                 Total: Sum(hours),
                 Bars: period.ToBars(hours, _clock),
-                Networks: _store.GetNetworkTotals(from, to),
+                Networks: networks,
+                All: networks.Aggregate(default(Traffic), (sum, n) => sum + n.Traffic),
+                Limits: thisMonth?.Select(n => (n.Network.Key, Used: n.Traffic.Total, Limit: _store.GetMonthlyLimit(n.Network.Key)))
+                    .Where(n => n.Limit is not null).ToDictionary(n => n.Key, n => (n.Used, Limit: n.Limit!.Value)) ?? [],
                 Apps: shown.Select(g =>
                 {
                     var app = _catalog.Find(g.Key, g.Ids);
@@ -279,13 +363,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 AppCount: groups.Count,
                 Limit: key is null ? null : _store.GetMonthlyLimit(key),
                 First: _store.GetFirstHourUtc(),
-                Connected: _source.GetNetworks().Where(n => n.Connected).Select(n => n.Network.Key).ToList());
+                Connected: _source.GetNetworks().Where(n => n.Connected).Select(n => n.Network).ToList());
         });
         if (id != _refresh) return; // the reader has moved on
 
-        _connected = data.Connected;
-        var choices = new List<NetworkChoice> { new(null, "All networks") };
-        choices.AddRange(data.Networks.Select(n => new NetworkChoice(n.Network.Key, n.Network.Name)).OrderBy(n => n.Name, StringComparer.CurrentCultureIgnoreCase));
+        _connected = data.Connected.Select(n => n.Key).ToList();
+        ConnectedText = data.Connected.Count > 0 ? Words.Format("onNet", Words.Name(data.Connected[0])) : null;
+        var choices = new List<NetworkChoice> { new(null, Words.Get("allNetsRow")) };
+        choices.AddRange(data.Networks.Select(n => new NetworkChoice(n.Network.Key, Words.Name(n.Network))).OrderBy(n => n.Name, StringComparer.Create(Words.Culture, ignoreCase: true)));
         if (!choices.SequenceEqual(Choices)) Choices = choices;
         Notify(nameof(SelectedChoice)); Notify(nameof(CanSetLimit));
 
@@ -295,22 +380,53 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ShowTotal(allowDrop: _newView || TotalGB - LiveTotal().Total / (double)ByteText.GB > 0.005);
         _newView = false;
         Bars = data.Bars;
+        Reference = ReferenceFor(period, data.Bars, data.Limit);
 
         var name = SelectedChoice?.Name;
         var when = period.Describe(today);
-        Caption = key is null ? $"used {Preposition(period, today)}{when} on all networks" : $"used {Preposition(period, today)}{when} on {name}";
-        Heading = period.Kind switch { PeriodKind.Day => "By hour", PeriodKind.Year => "By month", _ => "By day" };
+        Caption = Words.Format("caption", when, key is null ? Words.Get("allNets") : name);
+        Heading = Words.Get(period.Kind switch { PeriodKind.Day => "byHour", PeriodKind.Year => "byMonth", _ => "byDay" });
 
         var busiest = data.Networks.Count > 0 ? data.Networks[0].Traffic.Total : 0;
-        NetworkRows = data.Networks.Where(n => n.Traffic.Total > 0 || n.Network.Key == key)
-            .Select(n => Row(n.Network.Key, n.Network.Name, n.Traffic, busiest, null, n.Network.Key == key)).ToList();
+        var rows = new List<UsageRow> { Row("", Words.Get("allNetsRow"), data.All, 0, null, key is null) with { IsAll = true } };
+        rows.AddRange(data.Networks.Where(n => n.Traffic.Total > 0 || n.Network.Key == key || _connected.Contains(n.Network.Key)).Select(n =>
+        {
+            var row = Row(n.Network.Key, Words.Name(n.Network), n.Traffic, busiest, null, n.Network.Key == key) with { Kind = n.Network.Kind, IsConnected = _connected.Contains(n.Network.Key) };
+            if (!data.Limits.TryGetValue(n.Network.Key, out var limit)) return row;
+            var level = Level(limit.Used, limit.Limit);
+            var amount = ByteText.Axis(limit.Limit);
+            var note = Words.Format("pctOf", Words.Percent(limit.Used * 100.0 / limit.Limit), amount);
+            return row with { LimitLevel = level, LimitNote = level == 2 ? Words.Format("overRow", amount) : note, LimitNoteShort = level == 2 ? Words.Format("overShort", amount) : note };
+        }));
+        NetworkRows = rows;
         AppRows = data.Apps;
-        ProgramsNote = data.AppCount > 0 ? null : _source.ProgramsNote;
-        MoreAppsText = data.AppCount <= ProgramsShownAtFirst ? null : all ? $"Show fewer {_source.ProgramWord}" : $"Show all {data.AppCount} {_source.ProgramWord}";
-        EmptyText = data.Total.Total > 0 ? null : !_imported ? "Reading this device's usage records. The first time takes a few seconds." : key is null ? $"No usage recorded {when}." : $"{name} wasn't used {when}.";
+        AppCount = data.AppCount;
+        ProgramsNote = data.AppCount > 0 || _source.ProgramsNote is not { } why ? null : Words.Get(why);
+        var word = _source.ProgramWord;
+        MoreAppsText = data.AppCount <= shownAtFirst ? null : all ? Words.Get(word + ".fewer") : Words.Format(word + ".all", data.AppCount);
+        AllAppsText = data.AppCount <= shownAtFirst ? null : Words.Format(word + ".tv", data.AppCount);
+        EmptyText = data.Total.Total > 0 ? null : !_imported ? Words.Format("reading", Words.Device(Device)) : key is null ? Words.Format("noUsage", when) : Words.Format("notUsed", name, when);
         HistoryNote = data.First is { } first && _clock.LocalMidnightUtc(period.Start) < first && period.End > DateOnly.FromDateTime(_clock.ToLocal(first))
-            ? $"Records start on {_clock.ToLocal(first):d MMMM yyyy}." : null;
+            ? Words.Format("recordsStart", Words.Format("date.long", _clock.ToLocal(first))) : null;
+        Notify(nameof(ProgramsTitle));
     }
+
+    /// <summary>One line to measure the bars against: the daily allowance if the network has a limit, or else the average.</summary>
+    private static ChartReference? ReferenceFor(Period period, IReadOnlyList<Bar> bars, long? limit)
+    {
+        if (limit is { } bytes && period.Kind == PeriodKind.Month)
+        {
+            var perDay = bytes / (double)bars.Count;
+            return new(perDay, Words.Format("perDay", ByteText.Size(perDay), ByteText.Axis(bytes)));
+        }
+        if (period.Kind == PeriodKind.Day) return null;
+        var used = bars.Where(b => !b.IsFuture && b.Traffic.Total > 0).ToList();
+        if (used.Count < 2) return null;
+        var average = used.Sum(b => (double)b.Traffic.Total) / used.Count;
+        return new(average, Words.Format(period.Kind == PeriodKind.Year ? "avgMonth" : "avgDay", ByteText.Size(average)));
+    }
+
+    private static int Level(long used, long limit) => used >= limit ? 2 : used >= limit * 0.8 ? 1 : 0;
 
     internal async Task SampleSpeedAsync()
     {
@@ -356,26 +472,35 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void ShowLimitFor(long used)
     {
-        LimitButtonText = Limit is null ? "Set monthly limit" : "Change limit";
+        LimitButtonText = Words.Get(Limit is null ? "setLimit" : "changeLimit");
         ShowLimit = Limit is not null && Period.Kind == PeriodKind.Month;
-        if (Limit is not { } limit) { LimitLevel = 0; return; }
-        var share = Math.Min(1, used / (double)limit);
-        LimitUsed = share;
-        LimitLevel = used >= limit ? 2 : used >= limit * 0.8 ? 1 : 0;
-        LimitText = LimitLevel == 2 ? $"Over the {ByteText.Size(limit)} limit by {ByteText.Size(used - limit)}"
-            : LimitLevel == 1 ? $"Close to the limit: {ByteText.Size(limit - used)} of {ByteText.Size(limit)} left"
-            : $"{ByteText.Size(limit - used)} left of {ByteText.Size(limit)}";
+        if (Limit is not { } limit)
+        {
+            (LimitLevel, LimitHint) = (0, SelectedKey is null ? null : Words.Get("warnHint"));
+            return;
+        }
+        var amount = ByteText.Axis(limit);
+        LimitHint = ShowLimit ? null : Words.Format("limitOther", amount);
+        LimitUsed = Math.Min(1, used / (double)limit);
+        LimitLevel = Level(used, limit);
+        // A month that is over is judged, not warned about.
+        var text = !Period.Contains(_today) ? LimitLevel == 2 ? Words.Format("wentOver", ByteText.Size(used - limit)) : Words.Format("stayed", ByteText.Size(limit - used), amount)
+            : LimitLevel == 2 ? Words.Format("over", ByteText.Size(used - limit))
+            : Words.Format(LimitLevel == 1 ? "close" : "left", ByteText.Size(limit - used), amount);
+        (LimitLead, LimitRest) = Words.Lead(text);
+        LimitText = Words.Plain(text);
+        (LimitMark, LimitEnd) = (ByteText.Axis(limit * 0.8), amount);
+        LimitSays = Words.Format("gaugeSays", Words.Percent(used * 100.0 / limit));
     }
-
-    private static string Preposition(Period period, DateOnly today) =>
-        period.Contains(today) || period.Kind == PeriodKind.Day && period.Start == today.AddDays(-1) ? ""
-        : period.Kind switch { PeriodKind.Day => "on ", PeriodKind.Week => "from ", _ => "in " };
 
     private static UsageRow Row(string key, string name, Traffic t, long top, object? icon, bool selected)
     {
         var share = top > 0 ? (double)t.Total / top : 0;
-        return new(key, name, $"{ByteText.Size(t.Received)} download, {ByteText.Size(t.Sent)} upload", ByteText.Size(t.Total),
-            share, icon, selected);
+        return new(key, name, Words.Format("detail", ByteText.Size(t.Received), ByteText.Size(t.Sent)), ByteText.Size(t.Total), share, icon, selected)
+        {
+            DownShare = top > 0 ? (double)t.Received / top : 0,
+            UpShare = top > 0 ? (double)t.Sent / top : 0,
+        };
     }
 
     private static Traffic Sum(IEnumerable<HourUsage> hours) => hours.Aggregate(default(Traffic), (sum, h) => sum + h.Traffic);

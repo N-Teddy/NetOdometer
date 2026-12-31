@@ -30,8 +30,8 @@ public static class AppNames
     {
         switch (KindOf(id))
         {
-            case AppIdKind.Unidentified: return "Not identified by Windows";
-            case AppIdKind.System: return "Windows system";
+            case AppIdKind.Unidentified: return Words.Get("app.unknown");
+            case AppIdKind.System: return Words.Get("app.windows");
             case AppIdKind.Executable:
                 var file = FileName(id);
                 if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) file = file[..^4];

@@ -3,38 +3,65 @@
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="Page" Color="#F2F6F6" />
+                    <SolidColorBrush x:Key="Page" Color="#F6F4EC" />
                     <SolidColorBrush x:Key="Raised" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="Hover" Color="#E3ECED" />
-                    <SolidColorBrush x:Key="Line" Color="#D3DFE0" />
+                    <SolidColorBrush x:Key="Hover" Color="#ECE9DC" />
+                    <SolidColorBrush x:Key="Line" Color="#DAD6C6" />
                     <SolidColorBrush x:Key="Ink" Color="#10242A" />
-                    <SolidColorBrush x:Key="Muted" Color="#4C6167" />
-                    <SolidColorBrush x:Key="Download" Color="#0083A3" />
-                    <SolidColorBrush x:Key="Upload" Color="#D26A12" />
-                    <SolidColorBrush x:Key="Tile" Color="#D5E4E6" />
+                    <SolidColorBrush x:Key="OnInk" Color="#F6F4EC" />
+                    <SolidColorBrush x:Key="Muted" Color="#536468" />
+                    <SolidColorBrush x:Key="Download" Color="#00809E" />
+                    <SolidColorBrush x:Key="Upload" Color="#C9650F" />
+                    <SolidColorBrush x:Key="Tile" Color="#E5E2D3" />
+                    <SolidColorBrush x:Key="Bad" Color="#B3261E" />
+                    <SolidColorBrush x:Key="WarnText" Color="#855600" />
+                    <SolidColorBrush x:Key="CritText" Color="#B3261E" />
+                    <SolidColorBrush x:Key="Track" Color="#E4E0D1" />
+                    <SolidColorBrush x:Key="Surface" Color="#F6F4EC" />
+                    <SolidColorBrush x:Key="Scrim" Color="#9E030C0E" />
+                    <BoxShadows x:Key="Shadow">0 18 44 0 #3D10242A</BoxShadows>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="Page" Color="#0F1D21" />
-                    <SolidColorBrush x:Key="Raised" Color="#1A2D33" />
-                    <SolidColorBrush x:Key="Hover" Color="#182A2F" />
-                    <SolidColorBrush x:Key="Line" Color="#263B41" />
+                    <SolidColorBrush x:Key="Page" Color="#0B1A1E" />
+                    <SolidColorBrush x:Key="Raised" Color="#14282E" />
+                    <SolidColorBrush x:Key="Hover" Color="#13262B" />
+                    <SolidColorBrush x:Key="Line" Color="#20373D" />
                     <SolidColorBrush x:Key="Ink" Color="#E8F0F1" />
-                    <SolidColorBrush x:Key="Muted" Color="#95ABB0" />
-                    <SolidColorBrush x:Key="Download" Color="#1F9BA6" />
-                    <SolidColorBrush x:Key="Upload" Color="#D97B26" />
-                    <SolidColorBrush x:Key="Tile" Color="#21393F" />
+                    <SolidColorBrush x:Key="OnInk" Color="#0B1A1E" />
+                    <SolidColorBrush x:Key="Muted" Color="#93A9AE" />
+                    <SolidColorBrush x:Key="Download" Color="#2AA3AF" />
+                    <SolidColorBrush x:Key="Upload" Color="#E08230" />
+                    <SolidColorBrush x:Key="Tile" Color="#1C343A" />
+                    <SolidColorBrush x:Key="Bad" Color="#FF8F82" />
+                    <SolidColorBrush x:Key="WarnText" Color="#F2C037" />
+                    <SolidColorBrush x:Key="CritText" Color="#FF8F82" />
+                    <SolidColorBrush x:Key="Track" Color="#1D343A" />
+                    <SolidColorBrush x:Key="Surface" Color="#0B1A1E" />
+                    <SolidColorBrush x:Key="Scrim" Color="#BD030C0E" />
+                    <BoxShadows x:Key="Shadow">0 18 44 0 #8C000000</BoxShadows>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
-            <!-- The instrument panel looks the same in both themes. -->
+            <!-- The instrument panel keeps its teal and ivory in both themes. Download is teal and upload is orange
+                 wherever they appear, and nothing else uses those two colours. -->
             <SolidColorBrush x:Key="Panel" Color="#12343B" />
-            <SolidColorBrush x:Key="PanelHover" Color="#1D464F" />
-            <SolidColorBrush x:Key="PanelLine" Color="#2F5962" />
+            <SolidColorBrush x:Key="PanelDeep" Color="#0D292F" />
+            <SolidColorBrush x:Key="PanelHover" Color="#1C4650" />
+            <SolidColorBrush x:Key="PanelLine" Color="#2D5861" />
             <SolidColorBrush x:Key="PanelInk" Color="#F3EFE2" />
             <SolidColorBrush x:Key="PanelMuted" Color="#A6C1C6" />
-            <SolidColorBrush x:Key="PanelDownload" Color="#1F9BA6" />
-            <SolidColorBrush x:Key="PanelUpload" Color="#D97B26" />
+            <SolidColorBrush x:Key="PanelDownload" Color="#2DA9B5" />
+            <SolidColorBrush x:Key="PanelUpload" Color="#E98A33" />
+            <SolidColorBrush x:Key="PanelTrack" Color="#4D000000" />
             <SolidColorBrush x:Key="Warning" Color="#F2C037" />
             <SolidColorBrush x:Key="Critical" Color="#FF7A6B" />
+            <!-- The chosen network is an ivory plate, as the one live drum is. These are the colours made for it. -->
+            <SolidColorBrush x:Key="PlateInk" Color="#12343B" />
+            <SolidColorBrush x:Key="PlateMuted" Color="#4B6368" />
+            <SolidColorBrush x:Key="PlateLine" Color="#2E12343B" />
+            <SolidColorBrush x:Key="PlateDownload" Color="#00809E" />
+            <SolidColorBrush x:Key="PlateUpload" Color="#C9650F" />
+            <SolidColorBrush x:Key="PlateWarn" Color="#855600" />
+            <SolidColorBrush x:Key="PlateCrit" Color="#B3261E" />
             <FontFamily x:Key="AppFont">avares://NetOdometer.Shared/Assets/Fonts#Barlow</FontFamily>
         </ResourceDictionary>
     </Application.Resources>

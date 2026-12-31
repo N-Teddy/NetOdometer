@@ -11,6 +11,9 @@ An odometer for your internet connection. NetOdometer shows how much data the de
 - **Shows which apps** used the data, on Windows and Android.
 - **Shows live speed**, and the drums turn as data flows.
 - **Warns you** at 80% and 100% of a monthly limit you set for a network.
+- **Speaks English, French and Spanish.** It starts in your system's language, and you can change it in Settings.
+
+The first time it opens, a short walkthrough points out the total, the networks, the period and the chart. You can see it again from Settings.
 
 Your usage figures never leave your device, and it needs no administrator rights. The app uses the internet for one thing: asking GitHub about once a day whether there is a new version. You can turn that off in Settings.
 

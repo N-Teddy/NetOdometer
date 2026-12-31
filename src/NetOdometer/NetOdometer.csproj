@@ -15,5 +15,11 @@
     <Using Remove="System.Drawing" />
     <ProjectReference Include="..\NetOdometer.Core\NetOdometer.Core.csproj" />
     <Resource Include="Assets\NetOdometer.ico" />
+    <!-- Barlow, the typeface of the design. The files are the ones the other apps bundle. -->
+    <Resource Include="..\NetOdometer.Shared\Assets\Fonts\Barlow-Regular.ttf" Link="Fonts\Barlow-Regular.ttf" />
+    <Resource Include="..\NetOdometer.Shared\Assets\Fonts\Barlow-Medium.ttf" Link="Fonts\Barlow-Medium.ttf" />
+    <Resource Include="..\NetOdometer.Shared\Assets\Fonts\Barlow-SemiBold.ttf" Link="Fonts\Barlow-SemiBold.ttf" />
+    <!-- Selected text in a box is drawn in the colours the box asks for, not as a tint laid over it. -->
+    <RuntimeHostConfigurationOption Include="Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering" Value="false" />
   </ItemGroup>
 </Project>

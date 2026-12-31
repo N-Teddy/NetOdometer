@@ -2,220 +2,469 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="clr-namespace:NetOdometer.Controls"
-        xmlns:local="clr-namespace:NetOdometer"
         Title="NetOdometer" Icon="Assets/NetOdometer.ico" Width="1080" Height="860" MinWidth="820" MinHeight="560"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal"
-        Background="{DynamicResource Page}" Foreground="{DynamicResource Ink}" FontFamily="{StaticResource Body}" FontSize="14">
+        Background="{DynamicResource Page}" Foreground="{DynamicResource Ink}" FontFamily="{StaticResource Body}" FontSize="15" Typography.NumeralAlignment="Tabular">
+    <!-- Every word is put in by MainWindow.xaml.cs or the view model, in the language in use. -->
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Show" />
-        <local:ShareConverter x:Key="Share" />
         <Style x:Key="OptionalText" TargetType="TextBlock">
             <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger></Style.Triggers>
         </Style>
         <Style x:Key="SectionTitle" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource Gauge}" />
             <Setter Property="FontSize" Value="19" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <DataTemplate x:Key="ShareBar">
-            <Grid Height="4" Margin="0,7,0,0">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding Share, Converter={StaticResource Share}}" /><ColumnDefinition Width="{Binding Share, Converter={StaticResource Share}, ConverterParameter=rest}" /></Grid.ColumnDefinitions>
-                <Border Grid.ColumnSpan="2" Background="{DynamicResource Line}" CornerRadius="2" />
-                <Border Background="{DynamicResource Download}" CornerRadius="2" />
+        <Style x:Key="Small" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="LineHeight" Value="19.5" />
+        </Style>
+        <!-- 0 = fine, 1 = close to the limit, 2 = over it. -->
+        <Style x:Key="LimitFill" TargetType="c:PairBar">
+            <Setter Property="DownBrush" Value="{StaticResource Ivory}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding LimitLevel}" Value="1"><Setter Property="DownBrush" Value="{StaticResource Warning}" /></DataTrigger>
+                <DataTrigger Binding="{Binding LimitLevel}" Value="2"><Setter Property="DownBrush" Value="{StaticResource Critical}" /></DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="LimitLead" TargetType="Run">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding LimitLevel}" Value="1"><Setter Property="Foreground" Value="{DynamicResource WarnText}" /></DataTrigger>
+                <DataTrigger Binding="{Binding LimitLevel}" Value="2"><Setter Property="Foreground" Value="{DynamicResource CritText}" /></DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- One network: its icon, its name with a dot while it is connected, its size, then its bar and where its limit stands. -->
+        <DataTemplate x:Key="NetRow">
+            <Grid Margin="12">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="32" /><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <c:Icon x:Name="Kind" Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center" Data="{StaticResource IconWifi}" Foreground="{DynamicResource Muted}" />
+                <DockPanel Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Ellipse x:Name="Dot" DockPanel.Dock="Right" Width="7" Height="7" Margin="8,2,0,0" VerticalAlignment="Center" Fill="{DynamicResource Ink}" Visibility="Collapsed" />
+                    <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <TextBlock Grid.Column="2" Text="{Binding Size}" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
+                <c:PairBar x:Name="Pair" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" Style="{StaticResource Pair}" Down="{Binding DownShare}" Up="{Binding UpShare}" />
+                <DockPanel x:Name="Note" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" Visibility="Collapsed" TextElement.Foreground="{DynamicResource Muted}">
+                    <Ellipse DockPanel.Dock="Left" Width="7" Height="7" Margin="0,1,7,0" VerticalAlignment="Center" Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}" />
+                    <TextBlock Text="{Binding LimitNote}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
             </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Kind}" Value="Ethernet"><Setter TargetName="Kind" Property="Data" Value="{StaticResource IconWired}" /></DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Mobile"><Setter TargetName="Kind" Property="Data" Value="{StaticResource IconMobile}" /></DataTrigger>
+                <DataTrigger Binding="{Binding IsAll}" Value="True">
+                    <Setter TargetName="Kind" Property="Data" Value="{StaticResource IconAll}" />
+                    <Setter TargetName="Pair" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="Kind" Property="Foreground" Value="{DynamicResource Ink}" /></DataTrigger>
+                <DataTrigger Binding="{Binding IsConnected}" Value="True"><Setter TargetName="Dot" Property="Visibility" Value="Visible" /></DataTrigger>
+                <DataTrigger Binding="{Binding HasLimitNote}" Value="True"><Setter TargetName="Note" Property="Visibility" Value="Visible" /></DataTrigger>
+                <DataTrigger Binding="{Binding LimitLevel}" Value="1"><Setter TargetName="Note" Property="TextElement.Foreground" Value="{DynamicResource WarnText}" /></DataTrigger>
+                <DataTrigger Binding="{Binding LimitLevel}" Value="2"><Setter TargetName="Note" Property="TextElement.Foreground" Value="{DynamicResource CritText}" /></DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- One program: its icon, or its initial on a tile, then its name, its size and its bar. -->
+        <DataTemplate x:Key="AppRow">
+            <Grid Margin="0,12" Background="Transparent" ToolTip="{Binding Detail}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <Grid Grid.RowSpan="2" Width="28" Height="28" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Border x:Name="Tile" CornerRadius="7" Background="{DynamicResource Tile}">
+                        <TextBlock Text="{Binding Initial}" FontSize="14" FontWeight="Medium" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <Image x:Name="Icon" Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality" Visibility="Collapsed" />
+                </Grid>
+                <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="{Binding Size}" FontWeight="SemiBold" Margin="14,0,0,0" />
+                <c:PairBar Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,7,0,0" Style="{StaticResource Pair}" Down="{Binding DownShare}" Up="{Binding UpShare}" />
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding HasIcon}" Value="True">
+                    <Setter TargetName="Icon" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="Tile" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
     </Window.Resources>
+
     <Grid x:Name="Root" Background="{DynamicResource Page}">
-        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition /></Grid.RowDefinitions>
+        <Grid x:Name="Body">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="256" /><ColumnDefinition /></Grid.ColumnDefinitions>
 
-        <Border Background="{StaticResource Panel}" Padding="28,16,28,26" TextElement.Foreground="{StaticResource PanelInk}">
-            <StackPanel>
+            <!-- The column of networks -->
+            <Border x:Name="Rail" Background="{StaticResource PanelDeep}" Padding="14,24,14,16" TextElement.Foreground="{DynamicResource Ink}">
+                <Border.Resources><ResourceDictionary Source="Themes/Panel.xaml" /></Border.Resources>
                 <DockPanel>
-                    <ToggleButton x:Name="SettingsButton" DockPanel.Dock="Right" Style="{StaticResource PanelIcon}" Content="&#xE713;" FontSize="16" ToolTip="Settings" AutomationProperties.Name="Settings" />
-                    <ComboBox DockPanel.Dock="Left" Style="{StaticResource NetworkPicker}" MinWidth="190" MaxWidth="300" ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice, Mode=TwoWay}" DisplayMemberPath="Name" AutomationProperties.Name="Network" />
-                    <StackPanel Orientation="Horizontal" Margin="18,0,0,0">
-                        <RadioButton x:Name="DayTab" Style="{StaticResource PeriodTab}" Content="Day" Checked="OnPeriodTab" Tag="Day" />
-                        <RadioButton x:Name="WeekTab" Style="{StaticResource PeriodTab}" Content="Week" Checked="OnPeriodTab" Tag="Week" />
-                        <RadioButton x:Name="MonthTab" Style="{StaticResource PeriodTab}" Content="Month" Checked="OnPeriodTab" Tag="Month" />
-                        <RadioButton x:Name="YearTab" Style="{StaticResource PeriodTab}" Content="Year" Checked="OnPeriodTab" Tag="Year" />
-                        <Button Style="{StaticResource PanelIcon}" Content="&#xE76B;" Margin="14,0,0,0" Click="OnEarlier" ToolTip="Earlier" AutomationProperties.Name="Earlier" />
-                        <Button Style="{StaticResource PanelIcon}" Content="&#xE76C;" Click="OnLater" IsEnabled="{Binding CanGoForward}" ToolTip="Later" AutomationProperties.Name="Later" />
-                    </StackPanel>
-                </DockPanel>
-
-                <Grid Margin="0,26,0,0">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal">
-                            <c:Odometer Value="{Binding TotalGB}" />
-                            <TextBlock Text="GB" FontFamily="{StaticResource Gauge}" FontSize="26" Margin="12,0,0,8" VerticalAlignment="Bottom" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                            <TextBlock Text="{Binding Caption}" FontSize="15" VerticalAlignment="Center" MaxWidth="330" TextTrimming="CharacterEllipsis" ToolTip="{Binding Caption}" />
-                            <ToggleButton x:Name="LimitButton" Style="{StaticResource PanelButton}" Margin="8,0,0,0" Padding="8,3" Visibility="{Binding CanSetLimit, Converter={StaticResource Show}}">
-                                <TextBlock Text="{Binding LimitButtonText}" TextDecorations="Underline" />
-                            </ToggleButton>
-                        </StackPanel>
-                        <StackPanel Margin="0,12,0,0" Visibility="{Binding ShowLimit, Converter={StaticResource Show}}">
-                            <Grid Height="8">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding LimitUsed, Converter={StaticResource Share}}" /><ColumnDefinition Width="{Binding LimitUsed, Converter={StaticResource Share}, ConverterParameter=rest}" /></Grid.ColumnDefinitions>
-                                <Border Grid.ColumnSpan="2" Background="{StaticResource PanelLine}" CornerRadius="4" />
-                                <Border CornerRadius="4">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Background" Value="{StaticResource PanelInk}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding LimitLevel}" Value="1"><Setter Property="Background" Value="{StaticResource Warning}" /></DataTrigger>
-                                                <DataTrigger Binding="{Binding LimitLevel}" Value="2"><Setter Property="Background" Value="{StaticResource Critical}" /></DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                </Border>
-                            </Grid>
-                            <TextBlock Text="{Binding LimitText}" Margin="0,7,0,0" FontSize="13" />
-                        </StackPanel>
-                    </StackPanel>
-
-                    <Grid Grid.Column="1" Margin="44,0,0,0" VerticalAlignment="Top">
-                        <Grid.RowDefinitions><RowDefinition Height="76" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                        <c:SpeedTrace Samples="{Binding Samples}" DownloadBrush="{StaticResource PanelDownload}" UploadBrush="{StaticResource PanelUpload}" LineBrush="{StaticResource PanelLine}" ToolTip="Speed over the last minute" />
-                        <WrapPanel Grid.Row="1" Margin="0,12,0,0">
-                            <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
-                                <Border Width="10" Height="10" CornerRadius="2" Background="{StaticResource PanelDownload}" VerticalAlignment="Center" />
-                                <TextBlock Text="Down" Margin="8,0,6,0" Foreground="{StaticResource PanelMuted}" />
-                                <TextBlock Text="{Binding DownSpeed}" MinWidth="72" />
+                    <TextBlock x:Name="NetsHeading" DockPanel.Dock="Top" Margin="12,0,12,14" Foreground="{DynamicResource Muted}" FontSize="14" />
+                    <StackPanel DockPanel.Dock="Bottom">
+                        <!-- A new version waits here, out of the way of the figures. -->
+                        <Border x:Name="UpdateCard" Visibility="Collapsed" Background="{DynamicResource Hover}" CornerRadius="10" Padding="14" Margin="0,12,0,16">
+                            <StackPanel>
+                                <TextBlock x:Name="UpdateTitle" FontSize="14.5" FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="21" />
+                                <TextBlock x:Name="UpdateText" Style="{StaticResource Small}" Margin="0,3,0,0" />
+                                <Button x:Name="UpdateButton" Style="{StaticResource LineButton}" BorderBrush="{DynamicResource Muted}" HorizontalAlignment="Left" Margin="0,12,0,0" Click="OnUpdate" />
+                                <c:PairBar x:Name="UpdateBar" Height="6" Radius="3" Margin="0,16,0,2" TrackBrush="{DynamicResource Track}" DownBrush="{DynamicResource Download}" Visibility="Collapsed" />
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <Border Width="10" Height="10" CornerRadius="2" Background="{StaticResource PanelUpload}" VerticalAlignment="Center" />
-                                <TextBlock Text="Up" Margin="8,0,6,0" Foreground="{StaticResource PanelMuted}" />
-                                <TextBlock Text="{Binding UpSpeed}" MinWidth="72" />
+                        </Border>
+                        <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,16,0,0">
+                            <StackPanel>
+                                <TextBlock x:Name="CoverText" Margin="12,0,12,10" Foreground="{DynamicResource Muted}" FontSize="13" TextWrapping="Wrap" LineHeight="19" />
+                                <Button x:Name="SettingsButton" Style="{StaticResource GhostButton}" Click="OnSettings">
+                                    <StackPanel Orientation="Horizontal">
+                                        <c:Icon Data="{StaticResource IconSliders}" Width="18" Height="18" />
+                                        <TextBlock x:Name="SettingsLabel" Margin="10,0,0,0" />
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
-                        </WrapPanel>
-                    </Grid>
-                </Grid>
-            </StackPanel>
-        </Border>
-
-        <TextBlock Grid.Row="1" Text="{Binding Problem, TargetNullValue=''}" Style="{StaticResource OptionalText}" TextWrapping="Wrap" Margin="28,14,28,0" />
-
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="False">
-            <StackPanel Margin="28,22,28,28">
-                <Border x:Name="UpdateCard" Visibility="Collapsed" Background="{DynamicResource Raised}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="18,14" Margin="0,0,0,22">
-                    <DockPanel>
-                        <Button x:Name="UpdateButton" DockPanel.Dock="Right" Style="{StaticResource SolidButton}" Content="Update" Click="OnUpdate" VerticalAlignment="Center" Margin="18,0,0,0" />
-                        <StackPanel>
-                            <TextBlock x:Name="UpdateTitle" Style="{StaticResource SectionTitle}" />
-                            <TextBlock x:Name="UpdateText" TextWrapping="Wrap" Margin="0,4,0,0" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <DockPanel>
-                    <TextBlock Text="{Binding Heading}" Style="{StaticResource SectionTitle}" />
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource Download}" VerticalAlignment="Center" />
-                        <TextBlock Text="Download" Margin="8,0,6,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding DownloadText}" FontWeight="SemiBold" Margin="0,0,22,0" VerticalAlignment="Center" />
-                        <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource Upload}" VerticalAlignment="Center" />
-                        <TextBlock Text="Upload" Margin="8,0,6,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding UploadText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </Border>
                     </StackPanel>
-                </DockPanel>
-                <Grid Margin="0,14,0,0">
-                    <c:UsageChart x:Name="Chart" Height="230" Bars="{Binding Bars}" BarOpened="OnBarOpened"
-                                  DownloadBrush="{DynamicResource Download}" UploadBrush="{DynamicResource Upload}" InkBrush="{DynamicResource Ink}" MutedBrush="{DynamicResource Muted}"
-                                  LineBrush="{DynamicResource Line}" HoverBrush="{DynamicResource Hover}" TipBrush="{DynamicResource Raised}" />
-                    <TextBlock Text="{Binding EmptyText, TargetNullValue=''}" Style="{StaticResource OptionalText}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="15" IsHitTestVisible="False" />
-                </Grid>
-                <TextBlock Text="{Binding HistoryNote, TargetNullValue=''}" Style="{StaticResource OptionalText}" Foreground="{DynamicResource Muted}" FontSize="13" Margin="0,8,0,0" />
-
-                <Grid Margin="0,28,0,0">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="40" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
-                    <StackPanel>
-                        <TextBlock Text="Networks" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
-                        <ItemsControl ItemsSource="{Binding NetworkRows}" Margin="-10,0" Focusable="False">
+                    <ScrollViewer x:Name="NetsScroll" VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <ItemsControl x:Name="Nets" ItemsSource="{Binding NetworkRows}" VerticalAlignment="Top" Focusable="False">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Button Style="{StaticResource RowButton}" Click="OnNetworkRow" ToolTip="{Binding Detail}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
-                                        <StackPanel>
-                                            <DockPanel>
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Size}" FontWeight="SemiBold" Margin="12,0,0,0" />
-                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                            </DockPanel>
-                                            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ShareBar}" />
-                                        </StackPanel>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                    <StackPanel Grid.Column="2">
-                        <TextBlock Text="Programs" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
-                        <ItemsControl ItemsSource="{Binding AppRows}" Focusable="False">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <DockPanel Margin="0,8" Background="Transparent" ToolTip="{Binding Detail}">
-                                        <Grid DockPanel.Dock="Left" Width="28" Height="28" Margin="0,0,12,0">
-                                            <Border x:Name="Tile" CornerRadius="6" Background="{DynamicResource Tile}">
-                                                <TextBlock Text="{Binding Initial}" FontFamily="{StaticResource Gauge}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <Button Style="{StaticResource NetButton}" Click="OnNetworkRow" ToolTip="{Binding Detail}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+                                        <Grid>
+                                            <ContentPresenter x:Name="Plain" Content="{Binding}" ContentTemplate="{StaticResource NetRow}" />
+                                            <!-- The chosen network is an ivory plate, as the one live drum is. Inside it the colours are the ones made for a light surface. -->
+                                            <Border x:Name="Plate" Visibility="Collapsed" Background="{StaticResource Ivory}" CornerRadius="10" TextElement.Foreground="{DynamicResource Ink}">
+                                                <Border.Resources>
+                                                    <SolidColorBrush x:Key="Ink" Color="#12343B" />
+                                                    <SolidColorBrush x:Key="Muted" Color="#4B6368" />
+                                                    <SolidColorBrush x:Key="Line" Color="#2E12343B" />
+                                                    <SolidColorBrush x:Key="Download" Color="#00809E" />
+                                                    <SolidColorBrush x:Key="Upload" Color="#C9650F" />
+                                                    <SolidColorBrush x:Key="WarnText" Color="#855600" />
+                                                    <SolidColorBrush x:Key="CritText" Color="#B3261E" />
+                                                </Border.Resources>
+                                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource NetRow}" />
                                             </Border>
-                                            <Image x:Name="Icon" Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality" Visibility="Collapsed" />
                                         </Grid>
-                                        <StackPanel VerticalAlignment="Center">
-                                            <DockPanel>
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Size}" FontWeight="SemiBold" Margin="12,0,0,0" />
-                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                            </DockPanel>
-                                            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ShareBar}" />
-                                        </StackPanel>
-                                    </DockPanel>
+                                    </Button>
                                     <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding HasIcon}" Value="True">
-                                            <Setter TargetName="Icon" Property="Visibility" Value="Visible" />
-                                            <Setter TargetName="Tile" Property="Visibility" Value="Collapsed" />
+                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                            <Setter TargetName="Plain" Property="Visibility" Value="Collapsed" />
+                                            <Setter TargetName="Plate" Property="Visibility" Value="Visible" />
                                         </DataTrigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <Button Click="OnMoreApps" HorizontalAlignment="Left" Margin="-10,4,0,0">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
-                                    <Style.Triggers><DataTrigger Binding="{Binding MoreAppsText}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                            <TextBlock Text="{Binding MoreAppsText}" TextDecorations="Underline" />
-                        </Button>
-                    </StackPanel>
-                </Grid>
-            </StackPanel>
-        </ScrollViewer>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
 
-        <Popup x:Name="SettingsPopup" PlacementTarget="{Binding ElementName=SettingsButton}" Placement="Left" VerticalOffset="40" HorizontalOffset="34" StaysOpen="False" AllowsTransparency="True" Closed="OnPopupClosed" Opened="OnSettingsOpened">
-            <Border Background="{DynamicResource Raised}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="18" Width="330" TextElement.Foreground="{DynamicResource Ink}">
-                <StackPanel>
-                    <CheckBox x:Name="StartupSwitch" Style="{StaticResource Switch}" Content="Start with Windows" Click="OnStartupSwitch" />
-                    <CheckBox x:Name="UpdateSwitch" Style="{StaticResource Switch}" Content="Check for new versions" Click="OnUpdateSwitch" Margin="0,12,0,0" />
-                    <TextBlock Foreground="{DynamicResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,14,0,0"
-                               Text="Figures cover everything sent and received over each network, including traffic between devices at home. 1 GB is 1,000 MB, as on most data plans. History stays on this PC." />
-                    <TextBlock x:Name="VersionText" Foreground="{DynamicResource Muted}" FontSize="13" Margin="0,8,0,0" />
-                </StackPanel>
-            </Border>
-        </Popup>
-        <Popup x:Name="LimitPopup" PlacementTarget="{Binding ElementName=LimitButton}" Placement="Bottom" VerticalOffset="6" StaysOpen="False" AllowsTransparency="True" Closed="OnPopupClosed" Opened="OnLimitOpened">
-            <Border Background="{DynamicResource Raised}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="18" Width="300" TextElement.Foreground="{DynamicResource Ink}">
-                <StackPanel>
-                    <TextBlock x:Name="LimitTitle" TextWrapping="Wrap" />
-                    <DockPanel Margin="0,10,0,0">
-                        <TextBlock DockPanel.Dock="Right" Text="GB" VerticalAlignment="Center" Margin="10,0,0,0" />
-                        <TextBox x:Name="LimitBox" KeyDown="OnLimitKey" AutomationProperties.Name="Monthly limit in gigabytes" />
-                    </DockPanel>
-                    <TextBlock x:Name="LimitError" Style="{StaticResource OptionalText}" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
-                    <TextBlock Text="You'll get a notification at 80% and 100%." Foreground="{DynamicResource Muted}" FontSize="13" Margin="0,8,0,0" />
-                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                        <Button Style="{StaticResource SolidButton}" Content="Save limit" Click="OnSaveLimit" />
-                        <Button x:Name="RemoveLimit" Style="{StaticResource QuietButton}" Content="Remove limit" Click="OnRemoveLimit" Margin="6,0,0,0" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-        </Popup>
+            <ScrollViewer x:Name="MainScroll" Grid.Column="1" Style="{StaticResource OverScroll}" VerticalScrollBarVisibility="Disabled">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition /></Grid.RowDefinitions>
+
+                    <!-- The instrument panel: the period, the drums, the limit and the speed -->
+                    <Border x:Name="Cluster" Background="{StaticResource Panel}" Padding="32,20,32,28" TextElement.Foreground="{DynamicResource Ink}">
+                        <Border.Resources><ResourceDictionary Source="Themes/Panel.xaml" /></Border.Resources>
+                        <StackPanel>
+                            <Grid x:Name="PeriodBar" Margin="-8,0,0,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="40" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <StackPanel x:Name="Stepper" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="EarlierButton" Style="{StaticResource StepButton}" Click="OnEarlier"><c:Icon Data="{StaticResource IconPrev}" Width="20" Height="20" /></Button>
+                                    <TextBlock Text="{Binding Title}" MinWidth="164" Margin="6,0" FontFamily="{StaticResource Gauge}" FontSize="18" FontWeight="Medium" TextAlignment="Center" VerticalAlignment="Center" />
+                                    <Button x:Name="LaterButton" Style="{StaticResource StepButton}" Click="OnLater" IsEnabled="{Binding CanGoForward}"><c:Icon Data="{StaticResource IconNext}" Width="20" Height="20" /></Button>
+                                </StackPanel>
+                                <Button x:Name="BackButton" Grid.Column="1" HorizontalAlignment="Left" Margin="8,0,12,0" Click="OnBack">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource PillButton}">
+                                            <Style.Triggers><DataTrigger Binding="{Binding BackText}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                    <DockPanel>
+                                        <c:Icon DockPanel.Dock="Left" Data="{StaticResource IconBack}" Width="16" Height="16" Margin="0,0,7,0" />
+                                        <TextBlock Text="{Binding BackText}" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                </Button>
+                                <Border x:Name="Tabs" Grid.Column="2" Style="{StaticResource ChoiceTrack}" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="DayTab" Style="{StaticResource Choice}" GroupName="period" Checked="OnPeriodTab" Tag="Day" />
+                                        <RadioButton x:Name="WeekTab" Style="{StaticResource Choice}" GroupName="period" Checked="OnPeriodTab" Tag="Week" />
+                                        <RadioButton x:Name="MonthTab" Style="{StaticResource Choice}" GroupName="period" Checked="OnPeriodTab" Tag="Month" />
+                                        <RadioButton x:Name="YearTab" Style="{StaticResource Choice}" GroupName="period" Checked="OnPeriodTab" Tag="Year" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <Grid x:Name="Gauges" Margin="0,24,0,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <StackPanel x:Name="TotalBlock" HorizontalAlignment="Left" Width="{Binding ActualWidth, ElementName=Odo}">
+                                    <c:Odometer x:Name="Odo" Value="{Binding TotalGB}" HorizontalAlignment="Left" />
+                                    <TextBlock Text="{Binding Caption}" FontSize="16" Margin="0,12,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Caption}" />
+
+                                    <!-- The monthly limit of the chosen network: a way to set it, or a scale with a bell where each warning comes. -->
+                                    <StackPanel Margin="0,18,0,0" Visibility="{Binding CanSetLimit, Converter={StaticResource Show}}">
+                                        <DockPanel x:Name="LimitOffer">
+                                            <DockPanel.Style>
+                                                <Style TargetType="DockPanel">
+                                                    <Style.Triggers><DataTrigger Binding="{Binding ShowLimit}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                                                </Style>
+                                            </DockPanel.Style>
+                                            <Button x:Name="LimitButton" DockPanel.Dock="Left" Style="{StaticResource LineButton}" VerticalAlignment="Top" Click="OnLimit">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <c:Icon x:Name="LimitBell" Data="{StaticResource IconBell}" Width="16" Height="16" Margin="0,0,7,0" />
+                                                    <TextBlock Text="{Binding LimitButtonText}" />
+                                                </StackPanel>
+                                            </Button>
+                                            <TextBlock Text="{Binding LimitHint, TargetNullValue=''}" Style="{StaticResource Small}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <StackPanel x:Name="LimitScale" Visibility="{Binding ShowLimit, Converter={StaticResource Show}}" AutomationProperties.Name="{Binding LimitSays}">
+                                            <c:PairBar Height="10" Radius="3" Style="{StaticResource LimitFill}" TrackBrush="{DynamicResource Track}" Down="{Binding LimitUsed}" />
+                                            <c:GaugeTicks Height="5" Margin="0,3,0,0" LineBrush="{DynamicResource Line}" MarkBrush="{DynamicResource Muted}" />
+                                            <Grid Margin="0,3,0,0" TextElement.Foreground="{DynamicResource Muted}" TextElement.FontSize="12.5">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="8*" /><ColumnDefinition Width="2*" /></Grid.ColumnDefinitions>
+                                                <TextBlock Text="0" />
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                    <c:Icon Data="{StaticResource IconBell}" Width="13" Height="13" Margin="0,1,4,0" />
+                                                    <TextBlock Text="{Binding LimitMark}" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                                                    <c:Icon Data="{StaticResource IconBell}" Width="13" Height="13" Margin="0,1,4,0" />
+                                                    <TextBlock Text="{Binding LimitEnd}" />
+                                                </StackPanel>
+                                            </Grid>
+                                            <DockPanel Margin="0,8,0,0">
+                                                <Button x:Name="ChangeLimitButton" DockPanel.Dock="Right" Style="{StaticResource LineButton}" Margin="16,0,0,0" VerticalAlignment="Center" Click="OnLimit">
+                                                    <TextBlock Text="{Binding LimitButtonText}" />
+                                                </Button>
+                                                <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="22" Margin="0,4,0,0"><Run Text="{Binding LimitLead, Mode=OneWay}" Style="{StaticResource LimitLead}" /><Run Text="{Binding LimitRest, Mode=OneWay}" /></TextBlock>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <!-- Speed now, and over the last minute -->
+                                <StackPanel x:Name="SpeedBlock" Grid.Column="1" Margin="48,0,0,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <StackPanel Margin="0,0,28,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Border Style="{StaticResource Swatch}" Background="{DynamicResource Download}" />
+                                                <TextBlock x:Name="DownLabel" Foreground="{DynamicResource Muted}" FontSize="13.5" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding DownSpeed}" FontFamily="{StaticResource Gauge}" FontSize="19" FontWeight="SemiBold" MinWidth="88" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Border Style="{StaticResource Swatch}" Background="{DynamicResource Upload}" />
+                                                <TextBlock x:Name="UpLabel" Foreground="{DynamicResource Muted}" FontSize="13.5" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding UpSpeed}" FontFamily="{StaticResource Gauge}" FontSize="19" FontWeight="SemiBold" MinWidth="88" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <c:SpeedTrace x:Name="Trace" Height="60" Margin="0,7,0,0" Samples="{Binding Samples}" DownloadBrush="{DynamicResource Download}" UploadBrush="{DynamicResource Upload}"
+                                                  LineBrush="{StaticResource PanelLine}" BaseBrush="{StaticResource PanelMuted}" LabelBrush="{DynamicResource Muted}" BackBrush="{StaticResource Panel}" />
+                                    <Grid Margin="0,2,0,0" TextElement.Foreground="{DynamicResource Muted}" TextElement.FontSize="12.5">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="MinuteAgo" />
+                                        <DockPanel Grid.Column="1" HorizontalAlignment="Center" Margin="8,0">
+                                            <DockPanel.Style>
+                                                <Style TargetType="DockPanel">
+                                                    <Style.Triggers><DataTrigger Binding="{Binding ConnectedText}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                                                </Style>
+                                            </DockPanel.Style>
+                                            <Ellipse DockPanel.Dock="Left" Width="7" Height="7" Margin="0,1,7,0" VerticalAlignment="Center" Fill="{StaticResource Ivory}" />
+                                            <TextBlock Text="{Binding ConnectedText}" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                        <TextBlock x:Name="RightNow" Grid.Column="2" />
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Grid.Row="1" Text="{Binding Problem, TargetNullValue=''}" Style="{StaticResource OptionalText}" TextWrapping="Wrap" LineHeight="22" Margin="32,14,32,0" />
+
+                    <!-- The page: the chart, then the programs. It scrolls only if the window is too short. -->
+                    <ScrollViewer x:Name="PageScroll" Grid.Row="2" Style="{StaticResource OverScroll}" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="PageStack" Margin="32,28,32,32">
+                            <StackPanel x:Name="ChartSection">
+                                <Grid MinHeight="32">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Heading}" Style="{StaticResource SectionTitle}" />
+                                    <!-- The line that reads out one bar, so nothing hides in a tooltip. -->
+                                    <Grid Grid.Column="1" Margin="18,1,0,0" ClipToBounds="True" VerticalAlignment="Center" TextElement.FontSize="14" AutomationProperties.LiveSetting="Polite">
+                                        <TextBlock x:Name="ReadHint" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" />
+                                        <StackPanel x:Name="ReadBar" Orientation="Horizontal" Visibility="Collapsed">
+                                            <TextBlock x:Name="ReadName" FontWeight="SemiBold" />
+                                            <TextBlock x:Name="ReadTotal" FontWeight="SemiBold" Margin="14,0,14,0" />
+                                            <Border Style="{StaticResource Swatch}" Background="{DynamicResource Download}" Margin="0,1,6,0" />
+                                            <TextBlock x:Name="ReadDown" Foreground="{DynamicResource Muted}" Margin="0,0,14,0" />
+                                            <Border Style="{StaticResource Swatch}" Background="{DynamicResource Upload}" Margin="0,1,6,0" />
+                                            <TextBlock x:Name="ReadUp" Foreground="{DynamicResource Muted}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="18,1,0,0" VerticalAlignment="Center" TextElement.FontSize="14">
+                                        <Border Style="{StaticResource Swatch}" Background="{DynamicResource Download}" />
+                                        <TextBlock x:Name="DownloadLabel" Foreground="{DynamicResource Muted}" />
+                                        <TextBlock Text="{Binding DownloadText}" FontWeight="SemiBold" Margin="5,0,18,0" />
+                                        <Border Style="{StaticResource Swatch}" Background="{DynamicResource Upload}" />
+                                        <TextBlock x:Name="UploadLabel" Foreground="{DynamicResource Muted}" />
+                                        <TextBlock Text="{Binding UploadText}" FontWeight="SemiBold" Margin="5,0,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                                <Grid Margin="0,4,0,0">
+                                    <c:UsageChart x:Name="Chart" Height="206" Bars="{Binding Bars}" Reference="{Binding Reference}" BarOpened="OnBarOpened" BarRead="OnBarRead"
+                                                  DownloadBrush="{DynamicResource Download}" UploadBrush="{DynamicResource Upload}" InkBrush="{DynamicResource Ink}" MutedBrush="{DynamicResource Muted}"
+                                                  LineBrush="{DynamicResource Line}" HoverBrush="{DynamicResource Hover}" PageBrush="{DynamicResource Page}" />
+                                    <TextBlock Text="{Binding EmptyText, TargetNullValue=''}" Style="{StaticResource OptionalText}" MaxWidth="330" TextWrapping="Wrap" LineHeight="22" TextAlignment="Center"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" IsHitTestVisible="False" />
+                                </Grid>
+                                <TextBlock Text="{Binding HistoryNote, TargetNullValue=''}" Margin="0,6,0,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                                            <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger></Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+
+                            <Grid Margin="0,32,0,0" MinHeight="32">
+                                <TextBlock Text="{Binding ProgramsTitle}" Style="{StaticResource SectionTitle}" />
+                                <Button HorizontalAlignment="Right" Click="OnMoreApps">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource LineButton}">
+                                            <Style.Triggers><DataTrigger Binding="{Binding MoreAppsText}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                    <TextBlock Text="{Binding MoreAppsText}" />
+                                </Button>
+                            </Grid>
+                            <!-- Two columns, read down the first and then down the second. -->
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="48" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                                <ItemsControl x:Name="AppsLeft" ItemTemplate="{StaticResource AppRow}" VerticalAlignment="Top" Focusable="False" />
+                                <ItemsControl x:Name="AppsRight" Grid.Column="2" ItemTemplate="{StaticResource AppRow}" VerticalAlignment="Top" Focusable="False" />
+                            </Grid>
+                            <TextBlock Text="{Binding ProgramsNote, TargetNullValue=''}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                                        <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger></Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- What opens over the window: Settings, the limit, and the walkthrough. They are part of the window itself, not windows of their own. -->
+        <Grid x:Name="Layer">
+            <Border x:Name="Scrim" Background="Transparent" Visibility="Collapsed" MouseLeftButtonDown="OnScrim" />
+            <Canvas>
+                <Grid x:Name="SettingsCard" Width="392" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Contained">
+                    <Border Style="{StaticResource CardShadow}" />
+                    <Border Style="{StaticResource Card}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                            <StackPanel Margin="24">
+                                <TextBlock x:Name="SettingsTitle" FontSize="18" FontWeight="SemiBold" />
+                                <CheckBox x:Name="StartupSwitch" Style="{StaticResource Switch}" Margin="0,10,0,0" Click="OnStartupSwitch" />
+                                <CheckBox x:Name="UpdateSwitch" Style="{StaticResource Switch}" Margin="0,10,0,0" Padding="0,10,0,12" Click="OnUpdateSwitch">
+                                    <StackPanel>
+                                        <TextBlock x:Name="UpdateLabel" TextWrapping="Wrap" LineHeight="23" />
+                                        <TextBlock x:Name="UpdateHint" Style="{StaticResource Small}" FontWeight="Normal" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </CheckBox>
+                                <!-- The app starts in the system's language. This row is for people who want another. -->
+                                <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,16,0,18">
+                                    <StackPanel>
+                                        <TextBlock x:Name="LanguageLabel" FontSize="16" FontWeight="Medium" />
+                                        <Border x:Name="LanguageTrack" Style="{StaticResource ChoiceTrack}" Margin="0,10,0,0">
+                                            <UniformGrid x:Name="Languages" Rows="1" />
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                                <Button x:Name="TourAgain" Style="{StaticResource TallLineButton}" HorizontalAlignment="Left" Margin="0,18,0,0" Click="OnTourAgain" />
+                                <TextBlock x:Name="FactsTitle" FontSize="15" FontWeight="SemiBold" Margin="0,24,0,0" />
+                                <ItemsControl x:Name="Facts" Margin="0,0,0,0" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,10,0,0">
+                                                <Border DockPanel.Dock="Left" Width="5" Height="1.5" Margin="0,10,9,0" VerticalAlignment="Top" Background="{DynamicResource Muted}" />
+                                                <TextBlock Text="{Binding}" Foreground="{DynamicResource Muted}" FontSize="14.5" TextWrapping="Wrap" LineHeight="21" />
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock x:Name="VersionText" Style="{StaticResource Small}" Margin="0,14,0,0" />
+                                <Button x:Name="CloseSettings" Style="{StaticResource SolidButton}" HorizontalAlignment="Left" Margin="0,24,0,0" Click="OnCloseSheet" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+
+                <Grid x:Name="LimitCard" Width="352" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Contained">
+                    <Border Style="{StaticResource CardShadow}" />
+                    <Border Style="{StaticResource Card}" Padding="24">
+                        <StackPanel>
+                            <TextBlock x:Name="LimitTitle" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <DockPanel Margin="0,20,0,0">
+                                <Button x:Name="LessButton" DockPanel.Dock="Left" Style="{StaticResource RoundButton}" Click="OnLess"><c:Icon Data="{StaticResource IconMinus}" Width="22" Height="22" /></Button>
+                                <Button x:Name="MoreButton" DockPanel.Dock="Right" Style="{StaticResource RoundButton}" Click="OnMore"><c:Icon Data="{StaticResource IconPlus}" Width="22" Height="22" /></Button>
+                                <Border Height="58" Margin="12,0" CornerRadius="10" BorderThickness="1" Background="{DynamicResource Hover}" MouseLeftButtonDown="OnAmountBox" Cursor="IBeam">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+                                            <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource Ink}" /></Trigger></Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                        <TextBox x:Name="LimitBox" Style="{StaticResource AmountBox}" Width="104" MaxLength="9" KeyDown="OnLimitKey" />
+                                        <TextBlock x:Name="LimitUnit" Foreground="{DynamicResource Muted}" FontFamily="{StaticResource Gauge}" FontSize="18" FontWeight="Medium" Margin="8,9,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                            </DockPanel>
+                            <TextBlock x:Name="LimitError" Foreground="{DynamicResource Bad}" FontSize="14" TextWrapping="Wrap" LineHeight="20" Margin="0,10,0,0" Visibility="Collapsed" />
+                            <DockPanel Margin="0,14,0,0" TextElement.Foreground="{DynamicResource Muted}">
+                                <c:Icon DockPanel.Dock="Left" Data="{StaticResource IconBell}" Width="15" Height="15" Margin="0,2,7,0" VerticalAlignment="Top" />
+                                <TextBlock x:Name="NotifyHint" Style="{StaticResource Small}" />
+                            </DockPanel>
+                            <WrapPanel Margin="0,16,0,-8">
+                                <Button x:Name="SaveLimit" Style="{StaticResource SolidButton}" Margin="0,8,8,0" Click="OnSaveLimit" />
+                                <Button x:Name="RemoveLimit" Style="{StaticResource TallLineButton}" Margin="0,8,8,0" Click="OnRemoveLimit" />
+                                <Button x:Name="CancelLimit" Style="{StaticResource TallLineButton}" Margin="0,8,8,0" Click="OnCloseSheet" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Canvas>
+
+            <!-- The walkthrough: everything dims except the part being explained, and a card beside it says one thing. -->
+            <Grid x:Name="TourLayer" Visibility="Collapsed">
+                <Border Background="Transparent" />
+                <Path x:Name="TourDim" Fill="#B3030C0E" />
+                <Rectangle x:Name="TourRing" Stroke="{StaticResource Ivory}" StrokeThickness="2" RadiusX="16" RadiusY="16" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                <Canvas>
+                    <Grid x:Name="TourCard" Width="344" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Contained">
+                        <Border Style="{StaticResource CardShadow}" />
+                        <Border Style="{StaticResource Card}" BorderThickness="0" Padding="24,22,24,20">
+                            <StackPanel>
+                                <TextBlock x:Name="TourTitle" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock x:Name="TourText" FontSize="16" TextWrapping="Wrap" LineHeight="23" Margin="0,8,0,0" />
+                                <TextBlock x:Name="TourEnd" Foreground="{DynamicResource Muted}" FontSize="14" TextWrapping="Wrap" LineHeight="20" Margin="0,8,0,0" />
+                                <DockPanel Margin="0,22,0,0">
+                                    <Button x:Name="NextTour" DockPanel.Dock="Right" Style="{StaticResource SolidButton}" Click="OnTourNext" />
+                                    <Button x:Name="SkipTour" DockPanel.Dock="Right" Style="{StaticResource TallLineButton}" Margin="0,0,8,0" Click="OnTourSkip" />
+                                    <StackPanel x:Name="TourDots" Orientation="Horizontal" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Canvas>
+            </Grid>
+        </Grid>
     </Grid>
 </Window>

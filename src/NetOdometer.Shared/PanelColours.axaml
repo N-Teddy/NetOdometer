@@ -1,0 +1,14 @@
+<!-- Inside the panel, every shared piece takes the panel's colours without knowing it. -->
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="Ink" Color="#F3EFE2" />
+    <SolidColorBrush x:Key="OnInk" Color="#12343B" />
+    <SolidColorBrush x:Key="Muted" Color="#A6C1C6" />
+    <SolidColorBrush x:Key="Line" Color="#2D5861" />
+    <SolidColorBrush x:Key="Hover" Color="#1C4650" />
+    <SolidColorBrush x:Key="Download" Color="#2DA9B5" />
+    <SolidColorBrush x:Key="Upload" Color="#E98A33" />
+    <SolidColorBrush x:Key="WarnText" Color="#F2C037" />
+    <SolidColorBrush x:Key="CritText" Color="#FF7A6B" />
+    <SolidColorBrush x:Key="Track" Color="#4D000000" />
+    <SolidColorBrush x:Key="Surface" Color="#12343B" />
+</ResourceDictionary>

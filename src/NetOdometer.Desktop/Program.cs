@@ -14,14 +14,13 @@ namespace NetOdometer.Desktop;
 internal static class Program
 {
     private const string PipeName = "netodometer-show";
-    private const string NoPrograms = "This system doesn't record which program used the data.";
 
     public static string[] Args { get; private set; } = [];
     public static bool IsDemo => Args.Contains("--demo");
     public static string? Option(string name) => Array.IndexOf(Args, name) is >= 0 and var i && i + 1 < Args.Length ? Args[i + 1] : null;
 
     public static IUsageSource CreateSource(UsageStore store) =>
-        IsDemo ? new DemoUsageSource(TimeProvider.System) : new CounterUsageSource(new DesktopProbe(), store, TimeProvider.System, NoPrograms);
+        IsDemo ? new DemoUsageSource(TimeProvider.System) : new CounterUsageSource(new DesktopProbe(), store, TimeProvider.System, "noPrograms");
 
     public static UsageStore OpenStore() => new(IsDemo ? ":memory:"
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "NetOdometer", "usage.db"));
@@ -112,6 +111,8 @@ internal sealed class DesktopApp : SharedApp
             desktop.Shutdown(1);
             return;
         }
+        // --language fr shows the app in a language other than the one chosen, without changing the choice.
+        if (Program.Option("--language") is { } language) Words.Use(language); else Words.Start(store);
         var services = new DesktopServices();
         var model = new MainViewModel(Program.CreateSource(store), store, TimeProvider.System);
         // --update-feed and --update-now are for trying an update before it is released.
@@ -122,20 +123,30 @@ internal sealed class DesktopApp : SharedApp
 
         var icon = new WindowIcon(AssetLoader.Open(new("avares://NetOdometer.Shared/Assets/NetOdometer.ico")));
         _window.Icon = icon;
-        var open = new NativeMenuItem("Open NetOdometer");
+        var (open, exit) = (new NativeMenuItem(), new NativeMenuItem());
         open.Click += (_, _) => ShowWindow();
-        var exit = new NativeMenuItem("Exit");
         exit.Click += (_, _) => Quit();
-        var tray = new TrayIcon { Icon = icon, ToolTipText = "NetOdometer", Menu = [open, exit], IsVisible = true };
+        var tray = new TrayIcon { Icon = icon, Menu = [open, exit], IsVisible = true };
         tray.Clicked += (_, _) => ShowWindow();
+        Traffic? today = null;
+        void Label()
+        {
+            (open.Header, exit.Header) = (Words.Get("tray.open"), Words.Get("tray.exit"));
+            tray.ToolTipText = today is { } used ? $"NetOdometer. {Words.Format("tray.today", ByteText.Size(used.Total))}" : "NetOdometer";
+        }
+        Label();
+        Words.Changed += Label; // the menu and the tip follow the language chosen in Settings
         TrayIcon.SetIcons(this, [tray]);
         desktop.ShutdownRequested += (_, _) => _window.IsExiting = true;
         desktop.Exit += (_, _) => store.Dispose();
 
-        model.TodayChanged += t => tray.ToolTipText = $"NetOdometer. Today: {ByteText.Size(t.Total)}";
-        model.LimitReached += a => Task.Run(() => DesktopServices.Notify(
-            a.Percent >= 100 ? $"{a.Network.Name} is over its limit" : $"{a.Network.Name} has used {a.Percent}% of its limit",
-            $"{ByteText.Size(a.Used)} used this month. The limit is {ByteText.Size(a.Limit)}."));
+        model.TodayChanged += t => { today = t; Label(); };
+        model.LimitReached += a =>
+        {
+            var title = a.Percent >= 100 ? Words.Format("alert.over", Words.Name(a.Network)) : Words.Format("alert.used", Words.Name(a.Network), Words.Percent(a.Percent));
+            var text = Words.Format("alert.text", ByteText.Size(a.Used), ByteText.Size(a.Limit));
+            Task.Run(() => DesktopServices.Notify(title, text));
+        };
 
 #if !DEBUG
         // Counting only works while the app runs, so start at login unless the user turns that off.

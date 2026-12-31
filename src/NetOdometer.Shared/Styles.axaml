@@ -1,101 +1,632 @@
-<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- Every control here draws its own focus ring, thick enough to follow with a TV remote. -->
-    <Style Selector="Button.panel, ToggleButton.panel">
-        <Setter Property="Foreground" Value="{StaticResource PanelInk}" />
-        <Setter Property="Padding" Value="12,7" />
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="using:NetOdometer.Shared.Controls">
+    <!-- The dashboard's outermost panel says what it is laid out for with a class: desk, phone or tv,
+         and light while the light colours are in use. Pieces take the colours of the surface they are on:
+         Ink, Muted, Line and the rest mean the panel's own colours inside the instrument panel. -->
+
+    <!-- ========== Buttons ==========
+         Every button draws its own focus ring, outside its edge and in the colour of the text around it,
+         thick enough on a TV to follow from across the room. -->
+    <Style Selector="Button.a">
+        <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusAdorner" Value="{x:Null}" />
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Template">
             <ControlTemplate TargetType="Button">
-                <Border Name="Ring" BorderThickness="2" BorderBrush="Transparent" CornerRadius="7">
-                    <Border Name="Box" Background="Transparent" CornerRadius="5" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center" />
+                <Panel>
+                    <Border Name="Box" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                     </Border>
-                </Border>
+                    <Border Name="Ring" BorderBrush="Transparent" IsHitTestVisible="False" />
+                </Panel>
             </ControlTemplate>
         </Setter>
-        <Setter Property="HorizontalContentAlignment" Value="Center" />
-        <Style Selector="^:pointerover /template/ Border#Box"><Setter Property="Background" Value="{StaticResource PanelHover}" /></Style>
-        <Style Selector="^:focus-visible /template/ Border#Ring"><Setter Property="BorderBrush" Value="{StaticResource PanelInk}" /></Style>
-        <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.35" /></Style>
     </Style>
-    <Style Selector="Button.outlined /template/ Border#Box">
-        <Setter Property="BorderBrush" Value="{StaticResource PanelLine}" />
+    <!-- The ring's measures are set here and not in the template, where the styles further down could not change them -->
+    <Style Selector="Button.a /template/ Border#Ring">
+        <Setter Property="Margin" Value="-4" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="CornerRadius" Value="12" />
+    </Style>
+    <Style Selector="Button.a:focus-visible /template/ Border#Ring"><Setter Property="BorderBrush" Value="{DynamicResource Ink}" /></Style>
+    <Style Selector="Button.a:disabled"><Setter Property="Opacity" Value="0.32" /></Style>
+    <Style Selector="Panel.tv Button.a /template/ Border#Ring">
+        <Setter Property="Margin" Value="-7" />
+        <Setter Property="BorderThickness" Value="4" />
+        <Setter Property="CornerRadius" Value="17" />
+    </Style>
+
+    <!-- Outlined -->
+    <Style Selector="Button.line">
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="Button.line:pointerover">
+        <Setter Property="Background" Value="{DynamicResource Hover}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Muted}" />
+    </Style>
+    <!-- Filled -->
+    <Style Selector="Button.solid">
+        <Setter Property="Height" Value="38" />
+        <Setter Property="Padding" Value="18,0" />
+        <Setter Property="Background" Value="{DynamicResource Ink}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnInk}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <!-- The buttons at the foot of a card -->
+    <Style Selector="Button.act"><Setter Property="Height" Value="38" /></Style>
+    <Style Selector="Panel.phone Button.act">
+        <Setter Property="Height" Value="48" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <!-- A row to press, with no edge until the pointer is on it -->
+    <Style Selector="Button.ghost">
+        <Setter Property="Height" Value="38" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Button.ghost:pointerover, Button.step:pointerover, Button.back:pointerover, Button.round:pointerover"><Setter Property="Background" Value="{DynamicResource Hover}" /></Style>
+    <!-- A square with one drawing in it -->
+    <Style Selector="Button.step">
+        <Setter Property="Width" Value="36" />
+        <Setter Property="Height" Value="36" />
+    </Style>
+    <Style Selector="Panel.phone Button.step">
+        <Setter Property="Width" Value="44" />
+        <Setter Property="Height" Value="44" />
+    </Style>
+    <!-- The way back to the present -->
+    <Style Selector="Button.back">
+        <Setter Property="Height" Value="30" />
+        <Setter Property="Padding" Value="10,0,13,0" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="15" />
+        <Setter Property="FontSize" Value="14" />
+    </Style>
+    <Style Selector="Button.back /template/ Border#Ring"><Setter Property="CornerRadius" Value="19" /></Style>
+    <!-- On a phone it floats above the bar at the bottom -->
+    <Style Selector="Panel.phone Button.back">
+        <Setter Property="Height" Value="38" />
+        <Setter Property="Padding" Value="12,0,16,0" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="19" />
+        <Setter Property="Background" Value="{DynamicResource Ink}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnInk}" />
+        <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="Panel.phone Button.back /template/ Border#Box"><Setter Property="BoxShadow" Value="{DynamicResource Shadow}" /></Style>
+    <Style Selector="Panel.phone Button.back /template/ Border#Ring"><Setter Property="CornerRadius" Value="23" /></Style>
+    <!-- Less and more -->
+    <Style Selector="Button.round">
+        <Setter Property="Width" Value="46" />
+        <Setter Property="Height" Value="46" />
+        <Setter Property="CornerRadius" Value="23" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
         <Setter Property="BorderThickness" Value="1" />
     </Style>
-    <Style Selector="Button.solid /template/ Border#Box"><Setter Property="Background" Value="{StaticResource PanelLine}" /></Style>
-    <Style Selector="Button.solid:focus-visible /template/ Border#Ring"><Setter Property="BorderBrush" Value="{DynamicResource Ink}" /></Style>
+    <Style Selector="Button.round /template/ Border#Ring"><Setter Property="CornerRadius" Value="27" /></Style>
+    <Style Selector="Button.round:pointerover"><Setter Property="BorderBrush" Value="{DynamicResource Muted}" /></Style>
+    <Style Selector="Panel.phone Button.round">
+        <Setter Property="Width" Value="58" />
+        <Setter Property="Height" Value="58" />
+        <Setter Property="CornerRadius" Value="29" />
+    </Style>
+    <Style Selector="Panel.phone Button.round /template/ Border#Ring"><Setter Property="CornerRadius" Value="33" /></Style>
+    <!-- Words to press -->
+    <Style Selector="Button.link">
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="Medium" />
+    </Style>
 
+    <Style Selector="Panel.tv Button.line, Panel.tv Button.link">
+        <Setter Property="Height" Value="44" />
+        <Setter Property="Padding" Value="18,0" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="FontSize" Value="19" />
+    </Style>
+    <Style Selector="Panel.tv Button.solid, Panel.tv Button.act">
+        <Setter Property="Height" Value="52" />
+        <Setter Property="Padding" Value="26,0" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="FontSize" Value="21" />
+    </Style>
+    <Style Selector="Panel.tv Button.step">
+        <Setter Property="Width" Value="46" />
+        <Setter Property="Height" Value="46" />
+        <Setter Property="CornerRadius" Value="10" />
+    </Style>
+    <Style Selector="Panel.tv Button.step c|Icon"><Setter Property="Size" Value="26" /></Style>
+    <Style Selector="Panel.tv Button.back">
+        <Setter Property="Height" Value="42" />
+        <Setter Property="Padding" Value="14,0,18,0" />
+        <Setter Property="CornerRadius" Value="21" />
+        <Setter Property="FontSize" Value="19" />
+    </Style>
+    <Style Selector="Panel.tv Button.back /template/ Border#Ring"><Setter Property="CornerRadius" Value="28" /></Style>
+    <Style Selector="Panel.tv Button.round">
+        <Setter Property="Width" Value="76" />
+        <Setter Property="Height" Value="76" />
+        <Setter Property="CornerRadius" Value="38" />
+    </Style>
+    <Style Selector="Panel.tv Button.round /template/ Border#Ring"><Setter Property="CornerRadius" Value="45" /></Style>
+    <Style Selector="Panel.tv Button.round c|Icon"><Setter Property="Size" Value="32" /></Style>
+
+    <!-- ========== One of several: the four period lengths, the languages ========== -->
+    <Style Selector="Border.tabs">
+        <Setter Property="Background" Value="{DynamicResource Track}" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="2,3" />
+    </Style>
     <Style Selector="RadioButton.tab">
-        <Setter Property="Foreground" Value="{StaticResource PanelMuted}" />
-        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Padding" Value="15,0" />
+        <Setter Property="Margin" Value="1,0" />
+        <Setter Property="CornerRadius" Value="7" />
+        <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusAdorner" Value="{x:Null}" />
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="Template">
             <ControlTemplate TargetType="RadioButton">
-                <Border Name="Ring" BorderThickness="2" BorderBrush="Transparent" CornerRadius="7">
-                    <Border Name="Box" Background="Transparent" CornerRadius="5" Margin="1" Padding="11,6">
-                        <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" />
+                <Panel>
+                    <Border Name="Box" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                </Border>
+                    <Border Name="Ring" BorderBrush="Transparent" IsHitTestVisible="False" />
+                </Panel>
             </ControlTemplate>
         </Setter>
-        <Style Selector="^:pointerover"><Setter Property="Foreground" Value="{StaticResource PanelInk}" /></Style>
-        <Style Selector="^:checked"><Setter Property="Foreground" Value="{StaticResource Panel}" /></Style>
-        <Style Selector="^:checked /template/ Border#Box"><Setter Property="Background" Value="{StaticResource PanelInk}" /></Style>
-        <Style Selector="^:focus-visible /template/ Border#Ring"><Setter Property="BorderBrush" Value="{StaticResource PanelInk}" /></Style>
+    </Style>
+    <Style Selector="RadioButton.tab /template/ Border#Ring">
+        <Setter Property="Margin" Value="-4" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="CornerRadius" Value="11" />
+    </Style>
+    <Style Selector="RadioButton.tab:pointerover"><Setter Property="Foreground" Value="{DynamicResource Ink}" /></Style>
+    <Style Selector="RadioButton.tab:checked">
+        <Setter Property="Background" Value="{DynamicResource Ink}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnInk}" />
+        <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="RadioButton.tab:focus-visible /template/ Border#Ring"><Setter Property="BorderBrush" Value="{DynamicResource Ink}" /></Style>
+    <Style Selector="Panel.phone RadioButton.tab">
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Padding" Value="4,0" />
+    </Style>
+    <Style Selector="RadioButton.choice">
+        <Setter Property="Height" Value="34" />
+        <Setter Property="Padding" Value="11,0" />
+    </Style>
+    <Style Selector="Panel.phone RadioButton.choice"><Setter Property="Height" Value="42" /></Style>
+    <Style Selector="Panel.tv Border.tabs">
+        <Setter Property="CornerRadius" Value="13" />
+        <Setter Property="Padding" Value="3,4" />
+    </Style>
+    <Style Selector="Panel.tv RadioButton.tab">
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Padding" Value="20,0" />
+        <Setter Property="CornerRadius" Value="9" />
+    </Style>
+    <Style Selector="Panel.tv RadioButton.choice">
+        <Setter Property="Height" Value="44" />
+        <Setter Property="Padding" Value="12,0" />
+    </Style>
+    <Style Selector="Panel.tv RadioButton.tab /template/ Border#Ring">
+        <Setter Property="Margin" Value="-7" />
+        <Setter Property="BorderThickness" Value="4" />
+        <Setter Property="CornerRadius" Value="16" />
     </Style>
 
-    <Style Selector="Button.row">
+    <!-- ========== A switch, with what it switches written beside it ========== -->
+    <Style Selector="ToggleButton.sw">
         <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinHeight" Value="50" />
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Padding" Value="8,7" />
         <Setter Property="FocusAdorner" Value="{x:Null}" />
+        <Setter Property="ClipToBounds" Value="False" />
         <Setter Property="Template">
-            <ControlTemplate TargetType="Button">
-                <Border Name="Box" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                    <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Foreground="{TemplateBinding Foreground}" />
-                </Border>
+            <ControlTemplate TargetType="ToggleButton">
+                <Panel>
+                    <Border Background="Transparent" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="{TemplateBinding Padding}">
+                        <DockPanel>
+                            <Panel DockPanel.Dock="Right" Width="42" Height="24" Margin="16,0,0,0" VerticalAlignment="Center">
+                                <Border Name="Rail" CornerRadius="12" Background="{DynamicResource Line}" />
+                                <Ellipse Name="Knob" Width="18" Height="18" Fill="{DynamicResource Muted}" HorizontalAlignment="Left" Margin="3,0,0,0" />
+                            </Panel>
+                            <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <Border Name="Ring" BorderBrush="Transparent" IsHitTestVisible="False" />
+                </Panel>
             </ControlTemplate>
         </Setter>
-        <Style Selector="^:pointerover /template/ Border#Box, ^.selected /template/ Border#Box"><Setter Property="Background" Value="{DynamicResource Hover}" /></Style>
-        <Style Selector="^:focus-visible /template/ Border#Box"><Setter Property="BorderBrush" Value="{DynamicResource Ink}" /></Style>
     </Style>
-
-    <!-- Plain rows take focus only on a TV, where moving the focus is the only way to scroll. -->
-    <Style Selector="Border.plainrow">
-        <Setter Property="BorderBrush" Value="Transparent" />
+    <Style Selector="ToggleButton.sw /template/ Border#Ring">
+        <Setter Property="Margin" Value="-6,-2" />
         <Setter Property="BorderThickness" Value="2" />
         <Setter Property="CornerRadius" Value="6" />
-        <Setter Property="Padding" Value="8,7" />
-        <Setter Property="FocusAdorner" Value="{x:Null}" />
     </Style>
-    <Style Selector="UserControl.tv Border.plainrow"><Setter Property="Focusable" Value="True" /></Style>
-    <Style Selector="Border.plainrow:focus-visible"><Setter Property="BorderBrush" Value="{DynamicResource Ink}" /></Style>
+    <Style Selector="ToggleButton.sw:checked /template/ Border#Rail"><Setter Property="Background" Value="{DynamicResource Download}" /></Style>
+    <Style Selector="ToggleButton.sw:checked /template/ Ellipse#Knob">
+        <Setter Property="Fill" Value="White" />
+        <Setter Property="Margin" Value="21,0,0,0" />
+    </Style>
+    <Style Selector="ToggleButton.sw:focus-visible /template/ Border#Ring"><Setter Property="BorderBrush" Value="{DynamicResource Ink}" /></Style>
+    <Style Selector="Panel.tv ToggleButton.sw">
+        <Setter Property="MinHeight" Value="64" />
+        <Setter Property="FontSize" Value="22" />
+    </Style>
+    <Style Selector="Panel.tv ToggleButton.sw /template/ Border#Ring">
+        <Setter Property="Margin" Value="-12,-6" />
+        <Setter Property="BorderThickness" Value="4" />
+        <Setter Property="CornerRadius" Value="10" />
+    </Style>
 
-    <Style Selector="TextBlock.section">
-        <Setter Property="FontSize" Value="20" />
+    <!-- ========== Words ========== -->
+    <Style Selector="TextBlock.h2">
+        <Setter Property="FontSize" Value="19" />
         <Setter Property="FontWeight" Value="Medium" />
     </Style>
     <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource Muted}" /></Style>
+    <Style Selector="c|Icon.muted"><Setter Property="Foreground" Value="{DynamicResource Muted}" /></Style>
     <Style Selector="TextBlock.small"><Setter Property="FontSize" Value="13.5" /></Style>
-    <Style Selector="UserControl.tv TextBlock.small"><Setter Property="FontSize" Value="15" /></Style>
-    <Style Selector="Border.swatch">
+    <Style Selector="TextBlock.tiny"><Setter Property="FontSize" Value="12.5" /></Style>
+    <Style Selector="TextBlock.strong"><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style Selector="TextBlock.title">
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.h3">
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.label">
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="TextBlock.fact">
+        <Setter Property="FontSize" Value="14.5" />
+        <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.bad"><Setter Property="Foreground" Value="{DynamicResource Bad}" /></Style>
+    <Style Selector="Panel.phone TextBlock.title"><Setter Property="FontSize" Value="20" /></Style>
+    <Style Selector="Panel.tv TextBlock.h2"><Setter Property="FontSize" Value="24" /></Style>
+    <Style Selector="Panel.tv TextBlock.small"><Setter Property="FontSize" Value="18" /></Style>
+    <Style Selector="Panel.tv TextBlock.tiny"><Setter Property="FontSize" Value="16" /></Style>
+    <Style Selector="Panel.tv TextBlock.title"><Setter Property="FontSize" Value="28" /></Style>
+    <Style Selector="Panel.tv TextBlock.h3"><Setter Property="FontSize" Value="21" /></Style>
+    <Style Selector="Panel.tv TextBlock.label"><Setter Property="FontSize" Value="22" /></Style>
+    <Style Selector="Panel.tv TextBlock.fact"><Setter Property="FontSize" Value="19" /></Style>
+
+    <!-- A square of the colour of download or of upload -->
+    <Style Selector="Border.sw">
         <Setter Property="Width" Value="10" />
         <Setter Property="Height" Value="10" />
         <Setter Property="CornerRadius" Value="2" />
         <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="0,0,7,0" />
+    </Style>
+    <Style Selector="Border.sw.down"><Setter Property="Background" Value="{DynamicResource Download}" /></Style>
+    <Style Selector="Border.sw.up"><Setter Property="Background" Value="{DynamicResource Upload}" /></Style>
+    <Style Selector="Panel.tv Border.sw">
+        <Setter Property="Width" Value="13" />
+        <Setter Property="Height" Value="13" />
+        <Setter Property="CornerRadius" Value="3" />
+        <Setter Property="Margin" Value="0,0,9,0" />
+    </Style>
+    <Style Selector="c|PairBar">
+        <Setter Property="DownBrush" Value="{DynamicResource Download}" />
+        <Setter Property="UpBrush" Value="{DynamicResource Upload}" />
+        <Setter Property="Track" Value="{DynamicResource Line}" />
     </Style>
 
-    <Style Selector="FlyoutPresenter.card">
+    <!-- ========== The total, its limit and the speed ========== -->
+    <Style Selector="Panel.phone c|Odometer"><Setter Property="DrumHeight" Value="60" /></Style>
+    <Style Selector="Panel.tv c|Odometer"><Setter Property="DrumHeight" Value="100" /></Style>
+    <Style Selector="TextBlock.caption">
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="Margin" Value="0,12,0,0" />
+    </Style>
+    <Style Selector="Panel.phone TextBlock.caption"><Setter Property="FontSize" Value="15" /></Style>
+    <Style Selector="Panel.tv TextBlock.caption">
+        <Setter Property="FontSize" Value="23" />
+        <Setter Property="Margin" Value="0,14,0,0" />
+    </Style>
+
+    <Style Selector="c|ShareBar.gauge">
+        <Setter Property="Height" Value="10" />
+        <Setter Property="Fill" Value="{DynamicResource Ink}" />
+        <Setter Property="Track" Value="{DynamicResource Track}" />
+    </Style>
+    <Style Selector="StackPanel.lv1 c|ShareBar.gauge"><Setter Property="Fill" Value="{StaticResource Warning}" /></Style>
+    <Style Selector="StackPanel.lv2 c|ShareBar.gauge"><Setter Property="Fill" Value="{StaticResource Critical}" /></Style>
+    <Style Selector="Panel.tv c|ShareBar.gauge"><Setter Property="Height" Value="12" /></Style>
+
+    <Style Selector="TextBlock.speed">
+        <Setter Property="FontSize" Value="19" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="MinWidth" Value="88" />
+    </Style>
+    <Style Selector="Panel.phone TextBlock.speed">
+        <Setter Property="FontSize" Value="17" />
+        <Setter Property="MinWidth" Value="78" />
+        <Setter Property="Margin" Value="7,0,0,0" />
+    </Style>
+    <Style Selector="Panel.tv TextBlock.speed">
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="MinWidth" Value="132" />
+        <Setter Property="Margin" Value="10,0,0,0" />
+    </Style>
+    <Style Selector="c|SpeedTrace">
+        <Setter Property="Height" Value="56" />
+        <Setter Property="DownloadBrush" Value="{DynamicResource Download}" />
+        <Setter Property="UploadBrush" Value="{DynamicResource Upload}" />
+        <Setter Property="LineBrush" Value="{DynamicResource Line}" />
+        <Setter Property="BaseBrush" Value="{DynamicResource Muted}" />
+        <Setter Property="BackBrush" Value="{StaticResource Panel}" />
+    </Style>
+    <Style Selector="Panel.phone c|SpeedTrace"><Setter Property="Height" Value="44" /></Style>
+    <Style Selector="Panel.tv c|SpeedTrace">
+        <Setter Property="Height" Value="60" />
+        <Setter Property="TextSize" Value="16" />
+    </Style>
+
+    <!-- The date between the two arrows -->
+    <Style Selector="TextBlock.when">
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="MinWidth" Value="172" />
+        <Setter Property="Margin" Value="4,0" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Panel.phone TextBlock.when">
+        <Setter Property="FontSize" Value="17" />
+        <Setter Property="MinWidth" Value="0" />
+    </Style>
+    <Style Selector="Panel.tv TextBlock.when">
+        <Setter Property="FontSize" Value="24" />
+        <Setter Property="MinWidth" Value="236" />
+    </Style>
+
+    <!-- ========== Networks ==========
+         The chosen network is an ivory plate, as the one live drum is. Inside it the colours are the ones
+         made for a light surface. -->
+    <Style Selector="Button.net">
+        <Setter Property="Padding" Value="12" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Margin" Value="0,0,0,4" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.net /template/ Border#Ring"><Setter Property="CornerRadius" Value="14" /></Style>
+    <Style Selector="Button.net:pointerover"><Setter Property="Background" Value="{DynamicResource Hover}" /></Style>
+    <Style Selector="Button.net c|Icon.kind"><Setter Property="Foreground" Value="{DynamicResource Muted}" /></Style>
+    <Style Selector="Button.net StackPanel.limit"><Setter Property="TextElement.Foreground" Value="{DynamicResource Muted}" /></Style>
+    <Style Selector="Button.net StackPanel.limit.lv1"><Setter Property="TextElement.Foreground" Value="{DynamicResource WarnText}" /></Style>
+    <Style Selector="Button.net StackPanel.limit.lv2"><Setter Property="TextElement.Foreground" Value="{DynamicResource CritText}" /></Style>
+
+    <Style Selector="Button.net.on, Button.net.on:pointerover">
+        <Setter Property="Background" Value="{StaticResource PanelInk}" />
+        <Setter Property="Foreground" Value="{StaticResource PlateInk}" />
+    </Style>
+    <Style Selector="Button.net.on c|Icon.kind"><Setter Property="Foreground" Value="{StaticResource PlateInk}" /></Style>
+    <Style Selector="Button.net.on c|PairBar">
+        <Setter Property="DownBrush" Value="{StaticResource PlateDownload}" />
+        <Setter Property="UpBrush" Value="{StaticResource PlateUpload}" />
+        <Setter Property="Track" Value="{StaticResource PlateLine}" />
+    </Style>
+    <Style Selector="Button.net.on StackPanel.limit"><Setter Property="TextElement.Foreground" Value="{StaticResource PlateMuted}" /></Style>
+    <Style Selector="Button.net.on StackPanel.limit.lv1"><Setter Property="TextElement.Foreground" Value="{StaticResource PlateWarn}" /></Style>
+    <Style Selector="Button.net.on StackPanel.limit.lv2"><Setter Property="TextElement.Foreground" Value="{StaticResource PlateCrit}" /></Style>
+
+    <!-- On a phone: buttons side by side -->
+    <Style Selector="Button.chip">
+        <Setter Property="Padding" Value="12,11,12,12" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="MinWidth" Value="96" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="Background" Value="{StaticResource PanelDeep}" />
+        <Setter Property="VerticalAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Top" />
+    </Style>
+    <Style Selector="Button.chip /template/ Border#Ring"><Setter Property="CornerRadius" Value="16" /></Style>
+    <Style Selector="Button.chip:pointerover"><Setter Property="Background" Value="{StaticResource PanelDeep}" /></Style>
+    <Style Selector="Button.chip.on, Button.chip.on:pointerover"><Setter Property="Background" Value="{StaticResource PanelInk}" /></Style>
+
+    <!-- On a TV: larger, with no bars, and the chosen one leaves its limit to the scale below the list -->
+    <Style Selector="Panel.tv Button.net">
+        <Setter Property="Padding" Value="16,13" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style Selector="Panel.tv Button.net c|Icon.kind"><Setter Property="Size" Value="26" /></Style>
+    <Style Selector="Panel.tv Button.net c|PairBar"><Setter Property="IsVisible" Value="False" /></Style>
+    <Style Selector="Panel.tv Button.net StackPanel.limit TextBlock"><Setter Property="FontSize" Value="17" /></Style>
+    <Style Selector="Panel.tv Button.net.on StackPanel.limit"><Setter Property="IsVisible" Value="False" /></Style>
+    <!-- On the light page the chosen network is the panel's teal, with the panel's own colours inside -->
+    <Style Selector="Panel.tv.light Button.net.on, Panel.tv.light Button.net.on:pointerover">
+        <Setter Property="Background" Value="{StaticResource Panel}" />
+        <Setter Property="Foreground" Value="{StaticResource PanelInk}" />
+    </Style>
+    <Style Selector="Panel.tv.light Button.net.on c|Icon.kind"><Setter Property="Foreground" Value="{StaticResource PanelInk}" /></Style>
+
+    <Style Selector="c|PairBar.none, StackPanel.limit.none"><Setter Property="IsVisible" Value="False" /></Style>
+
+    <!-- ========== Programs or apps ========== -->
+    <Style Selector="Panel.phone c|ColumnsPanel.apps"><Setter Property="Columns" Value="1" /></Style>
+    <Style Selector="Border.tile">
+        <Setter Property="CornerRadius" Value="7" />
+        <Setter Property="Background" Value="{DynamicResource Tile}" />
+    </Style>
+    <Style Selector="Panel.apptile">
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="28" />
+    </Style>
+    <Style Selector="Panel.tv Panel.apptile">
+        <Setter Property="Width" Value="36" />
+        <Setter Property="Height" Value="36" />
+    </Style>
+    <Style Selector="Panel.tv Panel.apptile TextBlock"><Setter Property="FontSize" Value="18" /></Style>
+
+    <!-- ========== What asks for something: a new version, usage access ========== -->
+    <Style Selector="Border.banner">
+        <Setter Property="Background" Value="{DynamicResource Raised}" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Padding" Value="18,16" />
+    </Style>
+    <!-- At the foot of the column of networks -->
+    <Style Selector="Border.banner.inrail">
+        <Setter Property="Background" Value="{DynamicResource Hover}" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="14" />
+        <Setter Property="Margin" Value="0,0,0,16" />
+    </Style>
+    <Style Selector="Border.banner.inrail TextBlock"><Setter Property="FontSize" Value="13.5" /></Style>
+    <Style Selector="Border.banner.inrail TextBlock.strong"><Setter Property="FontSize" Value="14.5" /></Style>
+    <Style Selector="Border.banner.inrail Button.line"><Setter Property="BorderBrush" Value="{DynamicResource Muted}" /></Style>
+    <Style Selector="Panel.phone Border.banner"><Setter Property="Margin" Value="0,0,0,24" /></Style>
+    <Style Selector="Panel.tv Border.banner">
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="Padding" Value="22,14,18,14" />
+    </Style>
+    <Style Selector="Panel.tv Border.banner TextBlock"><Setter Property="FontSize" Value="18" /></Style>
+    <Style Selector="Panel.phone Button.wide">
+        <Setter Property="Height" Value="44" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+
+    <!-- ========== Cards that open over the screen ========== -->
+    <Style Selector="Border.pop">
         <Setter Property="Background" Value="{DynamicResource Raised}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="8" />
-        <Setter Property="Padding" Value="16" />
-        <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
-        <Setter Property="FontSize" Value="15" />
-        <Setter Property="MaxWidth" Value="340" />
+        <Setter Property="CornerRadius" Value="14" />
+        <Setter Property="Padding" Value="24" />
+        <Setter Property="BoxShadow" Value="{DynamicResource Shadow}" />
+        <Setter Property="Width" Value="352" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+    <!-- A sheet from the bottom of a phone -->
+    <Style Selector="Panel.phone Border.pop">
+        <Setter Property="Width" Value="NaN" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="VerticalAlignment" Value="Bottom" />
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+        <Setter Property="CornerRadius" Value="22,22,0,0" />
+        <Setter Property="Padding" Value="22,10,22,36" />
+    </Style>
+    <!-- The middle of a TV -->
+    <Style Selector="Panel.tv Border.pop">
+        <Setter Property="Width" Value="660" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="CornerRadius" Value="18" />
+        <Setter Property="Padding" Value="44,40" />
+    </Style>
+    <Style Selector="Border.amount">
+        <Setter Property="Height" Value="58" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Background" Value="{DynamicResource Hover}" />
+    </Style>
+    <Style Selector="Panel.phone Border.amount"><Setter Property="Height" Value="66" /></Style>
+    <Style Selector="Panel.tv Border.amount"><Setter Property="Height" Value="92" /></Style>
+    <Style Selector="TextBox.amount">
+        <Setter Property="FontSize" Value="32" />
+        <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource Ink}" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource Ink}" />
+        <Setter Property="SelectionForegroundBrush" Value="{DynamicResource OnInk}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinWidth" Value="40" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="TextAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="FocusAdorner" Value="{x:Null}" />
+    </Style>
+    <Style Selector="TextBox.amount /template/ Border#PART_BorderElement, TextBox.amount:pointerover /template/ Border#PART_BorderElement, TextBox.amount:focus /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBox.amount:pointerover, TextBox.amount:focus"><Setter Property="Foreground" Value="{DynamicResource Ink}" /></Style>
+    <Style Selector="Panel.phone TextBox.amount"><Setter Property="FontSize" Value="36" /></Style>
+    <Style Selector="TextBlock.amount">
+        <Setter Property="FontSize" Value="54" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- The walkthrough -->
+    <Style Selector="Border.tour">
+        <Setter Property="Background" Value="{DynamicResource Raised}" />
+        <Setter Property="CornerRadius" Value="14" />
+        <Setter Property="Padding" Value="24,22,24,20" />
+        <Setter Property="BoxShadow" Value="{DynamicResource Shadow}" />
+        <Setter Property="Width" Value="344" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+    <Style Selector="Panel.tv Border.tour">
+        <Setter Property="Width" Value="560" />
+        <Setter Property="CornerRadius" Value="18" />
+        <Setter Property="Padding" Value="36,32,36,30" />
+    </Style>
+    <Style Selector="Border.tourdot">
+        <Setter Property="Width" Value="18" />
+        <Setter Property="Height" Value="4" />
+        <Setter Property="CornerRadius" Value="2" />
+        <Setter Property="Background" Value="{DynamicResource Track}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.tourdot.on"><Setter Property="Background" Value="{DynamicResource Ink}" /></Style>
+    <Style Selector="Panel.tv Border.tourdot">
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="6" />
+        <Setter Property="CornerRadius" Value="3" />
+    </Style>
+    <Style Selector="Border.tour Button.line"><Setter Property="Height" Value="38" /></Style>
+    <Style Selector="Panel.phone Border.tour Button.a"><Setter Property="Height" Value="44" /></Style>
+    <Style Selector="Panel.tv Border.tour Button.line">
+        <Setter Property="Height" Value="52" />
+        <Setter Property="Padding" Value="26,0" />
+        <Setter Property="FontSize" Value="21" />
     </Style>
 </Styles>

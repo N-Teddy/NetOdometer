@@ -76,6 +76,61 @@ public class MainViewModelTests
     }
 
     [Fact]
+    public async Task The_list_of_networks_starts_with_all_and_says_where_each_limit_stands()
+    {
+        var (model, _) = await OpenAsync();
+        model.SelectNetwork(Office.Key);
+        await model.SetLimitAsync(3_500_000_000);
+        await model.RefreshAsync();
+        Assert.Equal(["All networks", "Office", "Home"], model.NetworkRows.Select(r => r.Name));
+        Assert.True(model.NetworkRows[0].IsAll);
+        Assert.Equal("4.00 GB", model.NetworkRows[0].Size);
+        Assert.Equal(("86% of 3.5 GB", 1, true), (model.NetworkRows[1].LimitNote, model.NetworkRows[1].LimitLevel, model.NetworkRows[1].IsSelected));
+        Assert.True(model.NetworkRows[2].IsConnected);
+        Assert.Null(model.NetworkRows[2].LimitNote);
+        Assert.Equal(("Close to the limit.", " 500 MB of 3.5 GB left"), (model.LimitLead, model.LimitRest));
+        Assert.Equal("on Home", model.ConnectedText);
+
+        await model.SetLimitAsync(2_000_000_000);
+        await model.RefreshAsync();
+        Assert.Equal(("Over the 2 GB limit", "Over 2 GB", 2), (model.NetworkRows[1].LimitNote, model.NetworkRows[1].LimitNoteShort, model.NetworkRows[1].LimitLevel));
+        Assert.Equal("Over the limit by 1.00 GB", model.LimitText);
+        // An earlier month is judged, and the list says nothing about limits as they stand now.
+        model.Step(-1);
+        await model.RefreshAsync();
+        Assert.Null(model.NetworkRows.FirstOrDefault(r => r.Key == Office.Key)?.LimitNote);
+        Assert.Equal("Stayed within the limit, 2.00 GB under 2 GB", model.LimitText);
+        Assert.Equal("Back to this month", model.BackText);
+        model.GoToNow();
+        await model.RefreshAsync();
+        Assert.Null(model.BackText);
+        Assert.Equal("December 2026", model.Title);
+    }
+
+    [Fact]
+    public async Task The_bars_are_measured_against_the_limit_or_the_average()
+    {
+        var (one, _) = await OpenAsync();
+        Assert.Null(one.Reference); // one day of usage has no average worth drawing
+
+        var source = new FakeSource { Networks = [(Home, true)] };
+        source.Hours[(Home.Key, Now)] = new(1_000_000_000, 0);
+        source.Hours[(Home.Key, Now.AddDays(-1))] = new(3_000_000_000, 0);
+        var model = new MainViewModel(source, new UsageStore(":memory:"), Clock(Now));
+        await model.SyncAsync();
+        await model.RefreshAsync();
+        Assert.Equal((2e9, "Average 2.00 GB a day"), (model.Reference!.Bytes, model.Reference.Text));
+        model.SelectNetwork(Home.Key);
+        await model.SetLimitAsync(62_000_000_000);
+        await model.RefreshAsync();
+        Assert.Equal((2e9, "2.00 GB a day keeps within 62 GB"), (model.Reference!.Bytes, model.Reference.Text));
+        model.Kind = PeriodKind.Day;
+        await model.RefreshAsync();
+        Assert.Null(model.Reference);
+        Assert.Equal("Monthly limit of 62 GB. Switch to Month to see how much is left.", model.LimitHint);
+    }
+
+    [Fact]
     public async Task Failures_are_shown_instead_of_crashing_and_clear_after_a_good_sync()
     {
         var (model, source) = await OpenAsync();
