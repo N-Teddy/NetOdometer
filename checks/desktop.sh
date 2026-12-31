@@ -6,18 +6,25 @@ app=${1:?program} out=${2:?folder}
 mkdir -p "$out"; out=$(cd "$out" && pwd)
 fail() { echo "FAILED: $*"; exit 1; }
 total() { "$app" --status | tee /dev/stderr | awk -F'\t' '{r+=$2} END{printf "%d", r}'; }
+received() { # what the system itself says came in on the main connection since it started
+  if [[ $(uname) == Darwin ]]; then netstat -ibn -I "$(route -n get default | awk '/interface:/{print $2}')" | awk '/<Link/{print $(NF-4); exit}'
+  else cat "/sys/class/net/$(ip route show default | awk '{print $5; exit}')/statistics/rx_bytes"; fi
+}
 
 echo "== Counting"
 "$app" --status >/dev/null # the first run only sets the starting point
+arrived=$(received)
 before=$(total)
 size=$(curl -sSfL -o /dev/null -w '%{size_download}' https://github.com/dotnet/runtime/archive/refs/tags/v9.0.0.tar.gz)
 size=${size%.*}
 counted=$(( $(total) - before ))
-echo "downloaded $size bytes, counted $counted"
+arrived=$(( $(received) - arrived ))
+echo "downloaded $size bytes, counted $counted, the system received $arrived"
 (( size > 10000000 )) || fail "the download was too small to judge"
 (( counted >= size )) || fail "counted less than was downloaded"
-# Packet headers and the machine's own chatter add a little.
-(( counted <= size + size / 4 + 10000000 )) || fail "counted far more than was downloaded"
+# Test machines also download things of their own, so more than the download is fine if the system saw it too.
+(( counted <= arrived + arrived / 100 )) || fail "counted more than the system received"
+(( counted >= arrived - arrived / 10 )) || fail "counted much less than the system received"
 
 echo "== Window, demo data and this machine's own"
 for theme in light dark; do "$app" --demo --theme $theme --capture "$out/demo-$theme.png"; done
