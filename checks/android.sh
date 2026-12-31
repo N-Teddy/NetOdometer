@@ -145,7 +145,13 @@ compare "$later"
 if [[ $kind == phone ]]; then
   part "Mobile data, with Wi-Fi off"
   head -c 20000000 "$work/blob" > "$work/small"
-  adb shell svc wifi disable; sleep 10
+  on_wifi() { adb shell dumpsys netstats | awk '/Active UID/ {exit} /iface=wlan/ {n++} END {exit !n}'; }
+  # Some older versions ignore this unless it comes from the root user.
+  for as in "" "su 0" "su root"; do
+    adb shell $as svc wifi disable; sleep 10
+    on_wifi || break
+  done
+  on_wifi && problem "Wi-Fi is still on, so this proves nothing"
   mobile() { query "SELECT coalesce(sum(rx),0) FROM hour_usage WHERE network='android:mobile'"; }
   background() { adb shell dumpsys netstats --poll >/dev/null; end; adb shell cmd jobscheduler run -f $pkg 1; sleep 15; copy; }
   over_mobile() { # what it says about a download over mobile data, checked in the background
@@ -163,7 +169,7 @@ if [[ $kind == phone ]]; then
     over_mobile "Without the phone permission"
     adb shell pm grant $pkg android.permission.READ_PHONE_STATE
   fi
-  adb shell svc wifi enable; sleep 12
+  adb shell $as svc wifi enable; sleep 12
 fi
 kill $server
 
