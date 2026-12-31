@@ -19,8 +19,17 @@ internal sealed class Services
         _context = context;
         Store = new(Path.Combine(context.FilesDir!.AbsolutePath, "usage.db"));
         Source = new(context, Store);
+        // The language chosen in Settings, or else the system's. The background check speaks it too.
+        Words.Start(Store);
+        NameChannel();
+        Words.Changed += NameChannel;
+    }
+
+    /// <summary>Android shows the channel's name in its own settings. Making it again under the same id renames it.</summary>
+    private void NameChannel()
+    {
         if (OperatingSystem.IsAndroidVersionAtLeast(26))
-            Notifications.CreateNotificationChannel(new NotificationChannel(Channel, "Monthly limits", NotificationImportance.Default) { Description = "When a network reaches 80% and 100% of its limit" });
+            Notifications.CreateNotificationChannel(new NotificationChannel(Channel, Words.Get("channel.name"), NotificationImportance.Default) { Description = Words.Get("channel.text") });
     }
 
     public static Services Current => Instance.Value;
@@ -35,8 +44,8 @@ internal sealed class Services
         using var builder = OperatingSystem.IsAndroidVersionAtLeast(26) ? new Notification.Builder(_context, Channel) : new Notification.Builder(_context);
 #pragma warning restore CA1422
         builder.SetSmallIcon(Resource.Drawable.notification)
-            .SetContentTitle(alert.Percent >= 100 ? $"{alert.Network.Name} is over its limit" : $"{alert.Network.Name} has used {alert.Percent}% of its limit")
-            .SetContentText($"{ByteText.Size(alert.Used)} used this month. The limit is {ByteText.Size(alert.Limit)}.")
+            .SetContentTitle(alert.Percent >= 100 ? Words.Format("alert.over", Words.Name(alert.Network)) : Words.Format("alert.used", Words.Name(alert.Network), Words.Percent(alert.Percent)))
+            .SetContentText(Words.Format("alert.text", ByteText.Size(alert.Used), ByteText.Size(alert.Limit)))
             .SetContentIntent(open).SetAutoCancel(true);
         Notifications.Notify(alert.Network.Key.GetHashCode(StringComparison.Ordinal), builder.Build());
     }

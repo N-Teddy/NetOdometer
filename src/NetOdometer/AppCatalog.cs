@@ -15,16 +15,17 @@ namespace NetOdometer;
 /// <summary>Finds the real name and icon of a program from the identifier Windows recorded. Call off the UI thread.</summary>
 internal sealed class AppCatalog : IAppCatalog
 {
-    private readonly ConcurrentDictionary<string, AppIdentity> _cache = new();
+    private readonly ConcurrentDictionary<string, AppIdentity?> _cache = new();
     private readonly Lazy<List<(string Device, string Drive)>> _drives = new(ReadDrives);
 
+    // A program that has no name of its own gets one in the app's language, so that one isn't kept: the language can change.
     public AppIdentity Find(string key, IReadOnlyList<string> ids) => _cache.GetOrAdd(key, _ =>
         AppNames.KindOf(ids[0]) switch
         {
             AppIdKind.Executable => ids.Select(FromExecutable).FirstOrDefault(a => a is not null),
             AppIdKind.Package => FromPackage(ids[0]),
             _ => null,
-        } ?? new AppIdentity(AppNames.Fallback(ids[0]), null));
+        }) ?? new AppIdentity(AppNames.Fallback(ids[0]), null);
 
     private AppIdentity? FromExecutable(string id)
     {

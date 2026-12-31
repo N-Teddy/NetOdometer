@@ -129,8 +129,8 @@ public sealed class DashboardApp : SharedApp
         if (AndroidX.Core.View.WindowCompat.GetInsetsController(window, decor) is { } bars) (bars.AppearanceLightStatusBars, bars.AppearanceLightNavigationBars) = (false, light);
 #pragma warning disable CA1422 // from Android 15 the bars are always see-through, and these do nothing
         window.SetStatusBarColor(global::Android.Graphics.Color.Transparent);
-        // The page's own colour, so the buttons stay readable. Before Android 8 they are always white and need the dark panel.
-        window.SetNavigationBarColor(global::Android.Graphics.Color.ParseColor(!OperatingSystem.IsAndroidVersionAtLeast(26) ? "#12343B" : light ? "#F2F6F6" : "#0F1D21"));
+        // The colour of the bar of buttons that sits against it, so the system's own stay readable. Before Android 8 they are always white and need the dark panel.
+        window.SetNavigationBarColor(global::Android.Graphics.Color.ParseColor(!OperatingSystem.IsAndroidVersionAtLeast(26) ? "#12343B" : light ? "#FFFFFF" : "#14282E"));
 #pragma warning restore CA1422
         if (OperatingSystem.IsAndroidVersionAtLeast(29)) window.NavigationBarContrastEnforced = false;
     }, DispatcherPriority.Background);
@@ -140,24 +140,16 @@ public sealed class DashboardApp : SharedApp
 
 internal sealed class AndroidPlatform(Context context) : PlatformServices
 {
-    public override bool IsTv { get; } =
+    public override DeviceKind Device { get; } =
         ((UiModeManager)context.GetSystemService(Context.UiModeService)!).CurrentModeType == UiMode.TypeTelevision
-        || context.PackageManager!.HasSystemFeature(PackageManager.FeatureLeanback);
+        || context.PackageManager!.HasSystemFeature(PackageManager.FeatureLeanback) ? DeviceKind.Tv : DeviceKind.Phone;
 
-    public override string About => (IsTv ? "Figures cover this TV only" : "Figures cover this device only")
-        + ", for everything it sent and received. Android doesn't tell apps the names of Wi-Fi networks without your location, so all Wi-Fi is counted together.";
+    public override bool? HasUsageAccess => UsageAccess.IsAllowed(context);
 
-    public override AccessRequest? GetAccessRequest()
-    {
-        if (UsageAccess.IsAllowed(context)) return null;
-        var text = "Android already keeps records of past usage and of each app, but only shows them to apps you allow. In the next screen, choose NetOdometer and turn it on. Until then it counts from now, without apps.";
-        if (IsTv) text += $"\n\nIf your TV has no such screen, connect a computer with adb and run:\nadb shell appops set {context.PackageName} GET_USAGE_STATS allow";
-        return new("Allow usage access", text, "Open settings", () =>
-        {
-            if (!UsageAccess.OpenSettings(MainActivity.Current ?? context))
-                global::Android.Widget.Toast.MakeText(context, "This device has no usage access screen.", global::Android.Widget.ToastLength.Long)!.Show();
-        });
-    }
+    public override bool OpenUsageAccess() => UsageAccess.OpenSettings(MainActivity.Current ?? context);
+
+    /// <summary>For TVs that have no usage access screen.</summary>
+    public override string? AccessCommand => $"adb shell appops set {context.PackageName} GET_USAGE_STATS allow";
 
     public override void LimitSaved()
     {

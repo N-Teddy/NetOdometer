@@ -23,10 +23,10 @@ public interface IUsageSource
     /// <summary>Called once at the start of each sync, for sources that have to do their own recording.</summary>
     Task PrepareAsync() => Task.CompletedTask;
 
-    /// <summary>Why there are no per-program figures here, or null when there are.</summary>
+    /// <summary>Why there are no per-program figures here, or null when there are: the name of a line in <see cref="Words"/>.</summary>
     string? ProgramsNote => null;
 
-    /// <summary>What this system calls programs, in the plural.</summary>
+    /// <summary>What this system calls programs: "programs" or "apps", which name their lines in <see cref="Words"/>.</summary>
     string ProgramWord => "programs";
 }
 

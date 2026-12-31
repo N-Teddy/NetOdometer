@@ -24,6 +24,9 @@ public interface IUpdateInstaller
     Task<bool> InstallAsync(string file);
 }
 
+/// <summary>How far an update has got.</summary>
+public enum UpdateStage { None, Offered, Downloading, Installing, Failed }
+
 /// <summary>
 /// Looks for a newer release about once a day, and downloads and installs it when the user asks.
 /// This is the only part of NetOdometer that uses the internet.
@@ -46,6 +49,7 @@ public sealed class Updates : INotifyPropertyChanged
     private readonly UiTimer _timer;
     private Release? _release;
     private bool _checking;
+    private (string Key, string? Detail) _failure;
 
     /// <param name="feed">Where to look instead of GitHub, for trying the update itself.</param>
     public Updates(UsageStore store, TimeProvider clock, IUpdateInstaller installer, Uri? feed = null, Version? current = null, HttpMessageHandler? handler = null)
@@ -63,8 +67,13 @@ public sealed class Updates : INotifyPropertyChanged
     /// <summary>Null when there is nothing to offer.</summary>
     public string? Title { get; private set => Set(ref field, value); }
     public string? Text { get; private set => Set(ref field, value); }
-    public string ButtonText => _installer.CanInstall ? "Update" : "Open download page";
+    public string ButtonText => Words.Get(!_installer.CanInstall ? "upd.page" : Stage == UpdateStage.Failed ? "upd.retry" : "upd.button");
     public bool IsBusy { get; private set => Set(ref field, value); }
+    public UpdateStage Stage { get; private set { Set(ref field, value); PropertyChanged?.Invoke(this, new(nameof(ButtonText))); } }
+    /// <summary>How much of the download has arrived, from 0 to 100.</summary>
+    public int Percent { get; private set => Set(ref field, value); }
+    /// <summary>The version on offer, or null.</summary>
+    public Version? Offered => _release?.Version;
 
     public bool IsEnabled
     {
@@ -73,7 +82,7 @@ public sealed class Updates : INotifyPropertyChanged
         {
             _store.SetSetting(SwitchSetting, value ? "on" : "off");
             if (value) _ = CheckAsync();
-            else if (!IsBusy) (_release, Title) = (null, null);
+            else if (!IsBusy) { _release = null; Stage = UpdateStage.None; Say(); }
         }
     }
 
@@ -113,34 +122,64 @@ public sealed class Updates : INotifyPropertyChanged
             string file;
             try
             {
-                var progress = new Progress<int>(percent => { if (IsBusy) Text = $"Downloading, {percent}% of {ByteText.Size(release.Size)}."; });
-                Text = $"Downloading {ByteText.Size(release.Size)}.";
+                var progress = new Progress<int>(percent => { if (Stage == UpdateStage.Downloading) { Percent = percent; Say(); } });
+                (Percent, Stage) = (-1, UpdateStage.Downloading);
+                Say();
                 file = await Task.Run(() => DownloadAsync(release, progress));
             }
             catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException)
             {
-                Text = $"The download didn't finish. Check your connection and try again. ({e.Message.Trim()})";
+                Fail("upd.failed", e.Message.Trim());
                 return;
             }
             catch (InvalidDataException)
             {
-                Text = "The download doesn't match the published file, so it was not installed. Try again later.";
+                Fail("upd.mismatch", null);
                 return;
             }
-            Text = "Installing.";
+            Stage = UpdateStage.Installing;
+            Say();
             if (!await _installer.InstallAsync(file)) Offer();
         }
         catch (Exception e)
         {
-            Text = $"The update couldn't be installed, so nothing has changed. ({e.Message.Trim()})";
+            Fail("upd.notInstalled", e.Message.Trim());
         }
         finally { IsBusy = false; }
     }
 
+    /// <summary>Says the same thing again after the language changed.</summary>
+    public void Relabel()
+    {
+        Say();
+        PropertyChanged?.Invoke(this, new(nameof(ButtonText)));
+    }
+
     private void Offer()
     {
-        Title = $"Version {_release!.Version} is available";
-        Text = _installer.CanInstall ? $"You have {Current}. The download is {ByteText.Size(_release.Size)}, and your history stays." : $"You have {Current}. Replacing the app keeps your history.";
+        Stage = UpdateStage.Offered;
+        Say();
+    }
+
+    private void Fail(string key, string? detail)
+    {
+        _failure = (key, detail);
+        Stage = UpdateStage.Failed;
+        Say();
+    }
+
+    private void Say()
+    {
+        if (_release is not { } release || Stage == UpdateStage.None) { (Title, Text) = (null, null); return; }
+        var size = ByteText.Size(release.Size);
+        Title = Words.Format("upd.title", release.Version);
+        Text = Stage switch
+        {
+            UpdateStage.Downloading => Percent < 0 ? Words.Format("upd.start", size) : Words.Format("upd.busy", Words.Percent(Percent), size),
+            UpdateStage.Installing => Words.Get("upd.installing"),
+            UpdateStage.Failed => Words.Format(_failure.Key, _failure.Detail),
+            _ => _installer.CanInstall ? Words.Format("upd.text", Current, size) : Words.Format("upd.textPage", Current),
+        };
     }
 
     private bool IsDue()

@@ -22,16 +22,38 @@ public class DashboardTests
         public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<SharedApp>().UseSkia().UseHeadless(new() { UseHeadlessDrawing = false });
     }
 
-    private sealed class Tv : PlatformServices { public override bool IsTv => true; public override string About => "Figures cover this TV."; }
-    private sealed class Locked : PlatformServices
+    private class On(DeviceKind kind) : PlatformServices
     {
-        public override AccessRequest? GetAccessRequest() => new("Let NetOdometer see your usage", "Android keeps the records, but only shows them to apps you allow. Choose NetOdometer in the next screen and turn it on.", "Open settings", () => { });
+        public override DeviceKind Device => kind;
+    }
+
+    /// <summary>An Android device that has not been given usage access yet.</summary>
+    private sealed class Locked(DeviceKind kind, bool hasScreen = true) : On(kind)
+    {
+        public bool Allowed;
+        public int Opened;
+        public override bool? HasUsageAccess => Allowed;
+        public override bool OpenUsageAccess() { Opened++; return hasScreen; }
+        public override string? AccessCommand => "adb shell appops set io.github.n_teddy.netodometer GET_USAGE_STATS allow";
     }
 
     private sealed record Screen(Window Window, DashboardView View, MainViewModel Model)
     {
         public T Find<T>(string name) where T : Control => View.GetVisualDescendants().OfType<T>().First(c => c.Name == name);
+        public bool Shows(string name) => View.GetVisualDescendants().OfType<Control>().Any(c => c.Name == name && c.IsEffectivelyVisible);
         public object? Focused => Window.FocusManager?.GetFocusedElement();
+
+        /// <summary>A button on screen by what it says.</summary>
+        public Button Button(string text) => View.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && Says(b) == text);
+        public static string? Says(Button button) => button.Content as string ?? (button.Content as TextBlock)?.Text
+            ?? button.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault()?.Text;
+        public IEnumerable<string> Texts => View.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "");
+
+        public async Task ClickAsync(Button button)
+        {
+            button.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+            await SettleAsync();
+        }
 
         public async Task SettleAsync(double seconds = 0.4)
         {
@@ -74,33 +96,13 @@ public class DashboardTests
         }
     }
 
-    [Fact]
-    public async Task An_update_can_be_started_with_only_a_remote()
-    {
-        var feed = new Feed();
-        var platform = new Tv { Updates = new(new UsageStore(":memory:"), TimeProvider.System, new NoInstaller(Path.GetTempPath()), handler: feed) };
-        await OnScreen(960, 540, platform, ThemeVariant.Dark, async s =>
-        {
-            await platform.Updates!.StartAsync();
-            await s.SettleAsync();
-            Assert.True(s.Find<Border>("UpdateCard").IsVisible);
-            s.Save("tv-update");
-            await s.PressAsync(Key.Down);
-            Assert.Same(s.Find<Button>("UpdateButton"), s.Focused);
-            await s.PressAsync(Key.Enter);
-            Assert.Equal(1, feed.Downloads);
-            Assert.Contains("didn't finish", s.Find<TextBlock>("UpdateText").Text);
-            await s.PressAsync(Key.Down);
-            Assert.Same(s.Find<UsageChart>("Chart"), s.Focused);
-            await s.PressAsync(Key.Up);
-            Assert.Same(s.Find<Button>("UpdateButton"), s.Focused);
-        });
-    }
-
-    private static Task OnScreen(int width, int height, PlatformServices platform, ThemeVariant theme, Func<Screen, Task> test) => Session.Dispatch(async () =>
+    /// <param name="newcomer">Leave the walkthrough to open, as on a first launch.</param>
+    private static Task OnScreen(int width, int height, PlatformServices platform, ThemeVariant theme, Func<Screen, Task> test, bool newcomer = false, string language = "en") => Session.Dispatch(async () =>
     {
         Application.Current!.RequestedThemeVariant = theme;
+        Words.Use(language);
         var model = new MainViewModel(new DemoUsageSource(TimeProvider.System), new UsageStore(":memory:"), TimeProvider.System);
+        if (!newcomer) model.Remember("tour-seen");
         var view = new DashboardView(model, platform);
         var window = new Window { Width = width, Height = height, Content = view };
         window.Show();
@@ -108,31 +110,172 @@ public class DashboardTests
         model.SetVisible(true);
         var screen = new Screen(window, view, model);
         await screen.SettleAsync(3.5);
-        await test(screen);
-        model.SetVisible(false);
-        window.Close();
+        try { await test(screen); }
+        finally
+        {
+            model.SetVisible(false);
+            window.Close();
+            Words.Use("en");
+        }
         return true;
     }, TestContext.Current.CancellationToken);
 
+    // ---------- A computer ----------
+
     [Fact]
-    public Task Desktop_window() => OnScreen(1080, 860, new PlatformServices(), ThemeVariant.Dark, async s =>
+    public Task Desktop_window_needs_no_scrolling() => OnScreen(1080, 860, new PlatformServices(), ThemeVariant.Dark, async s =>
     {
         s.Save("desktop-dark");
+        Assert.True(s.Shows("Rail"));
+        Assert.False(s.Shows("TourCard"));
         Assert.InRange(s.Find<Odometer>("Drums").Value, 1, 100_000);
+        var scroller = s.Find<ScrollViewer>("DeskScroller");
+        Assert.True(scroller.Extent.Height <= scroller.Viewport.Height + 0.5, $"the page is {scroller.Extent.Height} tall in a space of {scroller.Viewport.Height}");
+
         s.Model.Kind = PeriodKind.Day;
         await s.SettleAsync();
         Assert.True(s.Find<RadioButton>("DayTab").IsChecked);
         Assert.Equal(24, s.Find<UsageChart>("Chart").Bars!.Count);
+        s.Save("desktop-day");
         s.Find<RadioButton>("YearTab").IsChecked = true;
         await s.SettleAsync();
         Assert.Equal(PeriodKind.Year, s.Model.Kind);
+        Assert.False(s.Shows("BackButton"));
+        s.Model.Step(-1);
+        await s.SettleAsync();
+        Assert.True(s.Shows("BackButton"), "away from the present there is one button back to it");
+        s.Save("desktop-year-back");
+        await s.ClickAsync(s.Find<Button>("BackButton"));
+        Assert.False(s.Shows("BackButton"));
     });
 
     [Fact]
-    public Task Phone_screen_fits_and_stacks() => OnScreen(384, 832, new PlatformServices(), ThemeVariant.Light, async s =>
+    public Task A_narrow_window_puts_the_speed_under_the_total() => OnScreen(860, 640, new PlatformServices(), ThemeVariant.Light, async s =>
+    {
+        s.Model.SelectNetwork("wifi:Home");
+        await s.Model.SetLimitAsync(110_000_000_000);
+        await s.SettleAsync(1.5);
+        s.Save("desktop-narrow");
+        Assert.True(s.Shows("Rail"));
+        var (total, speed) = (s.Find<Control>("TotalBlock"), s.Find<Control>("SpeedBlock"));
+        Assert.True(speed.TranslatePoint(default, s.Window)!.Value.Y > total.TranslatePoint(default, s.Window)!.Value.Y + total.Bounds.Height - 1, "the speed is still beside the total");
+        foreach (var name in new[] { "Drums", "LimitBlock", "SpeedBlock", "Tabs", "Chart", "Programs" })
+        {
+            var control = s.Find<Control>(name);
+            var left = control.TranslatePoint(default, s.Window)!.Value.X;
+            Assert.True(left >= 256 && left + control.Bounds.Width <= 860.5, $"{name} runs from {left} to {left + control.Bounds.Width}");
+        }
+    });
+
+    [Fact]
+    public Task Desktop_limit_and_settings_open_beside_their_buttons() => OnScreen(1080, 860, new PlatformServices(), ThemeVariant.Light, async s =>
+    {
+        s.Save("desktop-light");
+        s.Model.SelectNetwork("wifi:Home");
+        await s.SettleAsync();
+        var limit = s.Find<Button>("LimitButton");
+        await s.ClickAsync(limit);
+        var card = s.Find<Border>("Card");
+        Assert.True(card.IsEffectivelyVisible);
+        var (at, button) = (card.TranslatePoint(default, s.Window)!.Value, limit.TranslatePoint(default, s.Window)!.Value);
+        Assert.True(at.Y > button.Y, "the limit card opens below its button");
+        s.Save("desktop-limit-card");
+
+        var amount = s.View.GetVisualDescendants().OfType<TextBox>().Single(t => t.IsEffectivelyVisible);
+        amount.Text = "abc";
+        await s.ClickAsync(s.Button("Save limit"));
+        Assert.True(card.IsEffectivelyVisible, "a wrong amount keeps the card open");
+        amount.Text = "110";
+        await s.ClickAsync(s.Button("Save limit"));
+        await s.SettleAsync(1);
+        Assert.False(card.IsEffectivelyVisible);
+        Assert.Equal(110_000_000_000, s.Model.Limit);
+        s.Save("desktop-limit-set");
+
+        var settings = s.Find<Button>("SettingsButton");
+        await s.ClickAsync(settings);
+        at = card.TranslatePoint(default, s.Window)!.Value;
+        Assert.True(at.Y + card.Bounds.Height <= settings.TranslatePoint(default, s.Window)!.Value.Y, "Settings opens above its button");
+        s.Save("desktop-settings");
+        await s.PressAsync(Key.Escape);
+        Assert.False(card.IsEffectivelyVisible);
+    });
+
+    [Fact]
+    public Task A_newcomer_is_walked_round_once() => OnScreen(1080, 860, new PlatformServices(), ThemeVariant.Light, async s =>
+    {
+        Assert.True(s.Shows("TourCard"));
+        Assert.Contains("Your total", s.Texts);
+        s.Save("desktop-tour-1");
+        for (var stop = 2; stop <= 4; stop++)
+        {
+            await s.ClickAsync(s.Button("Next"));
+            s.Save($"desktop-tour-{stop}");
+            var (card, hole) = (s.Find<Border>("TourCard"), s.Find<Spotlight>("Hole").Hole!.Value);
+            var at = new Rect(card.TranslatePoint(default, s.Window)!.Value, card.Bounds.Size);
+            Assert.False(at.Intersects(hole.Deflate(9)), $"at stop {stop} the card covers what it talks about");
+            Assert.True(at.Left >= 0 && at.Top >= 0 && at.Right <= 1080 && at.Bottom <= 860, $"at stop {stop} the card is off the screen");
+        }
+        Assert.False(s.Model.Remembers("tour-seen"));
+        await s.ClickAsync(s.Button("Done"));
+        Assert.False(s.Shows("TourCard"));
+        Assert.True(s.Model.Remembers("tour-seen"));
+    }, newcomer: true);
+
+    [Fact]
+    public Task The_language_changes_at_once() => OnScreen(1080, 860, new PlatformServices(), ThemeVariant.Dark, async s =>
+    {
+        await s.ClickAsync(s.Find<Button>("SettingsButton"));
+        var french = s.View.GetVisualDescendants().OfType<RadioButton>().First(b => b.IsEffectivelyVisible && b.Content as string == "Français");
+        french.IsChecked = true;
+        await s.ClickAsync(french);
+        await s.SettleAsync(1);
+        Assert.Equal("fr", Words.Language);
+        Assert.Equal("Jour", s.Find<RadioButton>("DayTab").Content);
+        // Figures that are refreshed on a timer follow as well: a comma for the decimals from here on.
+        await s.SettleAsync(2.5);
+        Assert.DoesNotContain(".", s.Model.DownSpeed + s.Model.UpSpeed);
+        Assert.Contains("Réglages", s.Texts);
+        Assert.True(s.Find<Border>("Card").IsEffectivelyVisible, "the card stays open, in the new language");
+        s.Save("desktop-settings-fr");
+        await s.ClickAsync(s.Button("Fermer"));
+        s.Save("desktop-fr");
+    });
+
+    [Fact]
+    public async Task A_computer_and_a_phone_offer_an_update_where_it_does_not_interrupt()
+    {
+        foreach (var (kind, width, height, name) in new[] { (DeviceKind.Computer, 1080, 860, "desktop"), (DeviceKind.Phone, 384, 832, "phone") })
+        {
+            var feed = new Feed();
+            var platform = new On(kind) { Updates = new(new UsageStore(":memory:"), TimeProvider.System, new NoInstaller(Path.GetTempPath()), handler: feed) };
+            await OnScreen(width, height, platform, ThemeVariant.Light, async s =>
+            {
+                await platform.Updates!.StartAsync();
+                await s.SettleAsync();
+                Assert.True(s.Shows("UpdateCard"));
+                Assert.False(s.Shows("Card"), "only a TV puts the offer in front of everything");
+                s.Save(name + "-update");
+                await s.ClickAsync(s.Find<Button>("UpdateButton"));
+                await s.SettleAsync(1);
+                Assert.Equal(1, feed.Downloads);
+                Assert.Contains(s.Texts, t => t.Contains("didn't finish"));
+                s.Save(name + "-update-failed");
+                await s.ClickAsync(s.Find<Button>("SettingsButton"));
+                s.Save(name + "-settings-updates");
+            });
+        }
+    }
+
+    // ---------- A phone ----------
+
+    [Fact]
+    public Task Phone_screen_fits_and_stacks() => OnScreen(384, 832, new On(DeviceKind.Phone), ThemeVariant.Light, async s =>
     {
         s.Save("phone-light");
-        foreach (var name in new[] { "Drums", "Chart", "SpeedBlock", "Tabs", "Programs" })
+        Assert.True(s.Shows("Dock"));
+        Assert.False(s.Shows("Rail"));
+        foreach (var name in new[] { "Drums", "Chart", "SpeedBlock", "Tabs", "Stepper", "Programs" })
         {
             var control = s.Find<Control>(name);
             var left = control.TranslatePoint(default, s.Window)!.Value.X;
@@ -142,25 +285,78 @@ public class DashboardTests
         await s.Model.SetLimitAsync(110_000_000_000);
         await s.SettleAsync(1.5);
         s.Save("phone-limit");
-        s.Find<ScrollViewer>("Scroller").ScrollToEnd();
+        s.Find<ScrollViewer>("PhoneScroller").ScrollToEnd();
         await s.SettleAsync();
         s.Save("phone-bottom");
-        s.Find<Button>("SettingsButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        await s.SettleAsync();
+
+        await s.ClickAsync(s.Find<Button>("LimitButton"));
+        s.Save("phone-limit-sheet");
+        var card = s.Find<Border>("Card");
+        Assert.True(card.TranslatePoint(new(0, card.Bounds.Height), s.Window)!.Value.Y >= 831, "on a phone a card is a sheet at the bottom");
+        Assert.True(s.View.GoBack());
+
+        await s.ClickAsync(s.Find<Button>("SettingsButton"));
+        s.Save("phone-settings");
         Assert.True(s.View.GoBack());
         Assert.False(s.View.GoBack());
+
+        // A tap reads a bar on the chart itself, and away from the present a button floats above the bar of buttons.
+        s.Find<ScrollViewer>("PhoneScroller").Offset = default;
+        s.Model.Step(-1);
+        await s.SettleAsync();
+        Assert.True(s.Shows("BackButton"));
+        s.Save("phone-back");
     });
 
     [Fact]
-    public Task Phone_asks_for_access() => OnScreen(384, 832, new Locked(), ThemeVariant.Dark, s =>
+    public Task Phone_asks_for_access_first() => OnScreen(384, 832, new Locked(DeviceKind.Phone), ThemeVariant.Dark, async s =>
     {
+        var platform = (Locked)s.View.GetType().GetField("_platform", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(s.View)!;
+        Assert.True(s.Shows("AccessScreen"));
+        Assert.False(s.Shows("TourCard"));
         s.Save("phone-access");
-        Assert.True(s.Find<Border>("AccessCard").IsVisible);
-        return Task.CompletedTask;
-    });
+
+        await s.ClickAsync(s.Button("The switch is greyed out?"));
+        Assert.Contains(s.Texts, t => t.Contains("Allow restricted settings"));
+        await s.ClickAsync(s.Button("Open settings"));
+        Assert.Equal(1, platform.Opened);
+        Assert.True(s.Shows("AccessScreen"), "until access is given, the request stays");
+
+        // Back from Android's settings with the switch on.
+        platform.Allowed = true;
+        s.View.RefreshAccess();
+        await s.SettleAsync();
+        Assert.False(s.Shows("AccessScreen"));
+        Assert.False(s.Shows("AccessCard"));
+        Assert.True(s.Shows("Toast"));
+        Assert.True(s.Shows("TourCard"), "the walkthrough follows");
+        s.Save("phone-tour-1");
+        for (var stop = 2; stop <= 4; stop++)
+        {
+            await s.ClickAsync(s.Button("Next"));
+            s.Save($"phone-tour-{stop}");
+        }
+        await s.ClickAsync(s.Button("Done"));
+        Assert.False(s.Shows("TourCard"));
+    }, newcomer: true);
 
     [Fact]
-    public Task Tv_works_with_only_a_remote() => OnScreen(960, 540, new Tv(), ThemeVariant.Dark, async s =>
+    public Task Phone_without_access_keeps_a_way_to_give_it() => OnScreen(384, 832, new Locked(DeviceKind.Phone), ThemeVariant.Light, async s =>
+    {
+        await s.ClickAsync(s.Button("Not now"));
+        Assert.False(s.Shows("AccessScreen"));
+        Assert.True(s.Shows("AccessCard"));
+        Assert.True(s.Model.Remembers("access-asked"));
+        s.Save("phone-no-access");
+        await s.ClickAsync(s.Find<Button>("SettingsButton"));
+        Assert.Contains("Allow", s.View.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Select(Screen.Says));
+        s.Save("phone-settings-no-access");
+    });
+
+    // ---------- A TV ----------
+
+    [Fact]
+    public Task Tv_works_with_only_a_remote() => OnScreen(1280, 720, new On(DeviceKind.Tv), ThemeVariant.Dark, async s =>
     {
         s.Save("tv");
         Assert.Same(s.Find<RadioButton>("MonthTab"), s.Focused);
@@ -170,23 +366,43 @@ public class DashboardTests
         await s.PressAsync(Key.Enter);
         Assert.Equal(PeriodKind.Week, s.Model.Kind);
 
+        // Down the list of networks, across to the chart, and into a day.
         await s.PressAsync(Key.Down);
-        Assert.Same(s.Find<UsageChart>("Chart"), s.Focused);
+        Assert.True(s.Find<ItemsControl>("NetList").IsVisualAncestorOf((Visual)s.Focused!), $"Down from the tabs reached {s.Focused}");
+        await s.PressAsync(Key.Right);
+        var chart = s.Find<UsageChart>("Chart");
+        Assert.Same(chart, s.Focused);
+        Assert.NotNull(chart.Read);
+        var first = chart.ReadIndex; // the latest day with figures
         await s.PressAsync(Key.Left);
+        Assert.NotEqual(first, chart.ReadIndex);
         s.Save("tv-chart");
         await s.PressAsync(Key.Select);
         Assert.Equal(PeriodKind.Day, s.Model.Kind);
 
-        for (var i = 0; i < 6; i++) await s.PressAsync(Key.Down);
-        s.Save("tv-bottom");
-        Assert.True(s.Find<ScrollViewer>("Scroller").Offset.Y > 100, "moving down should scroll the page");
-        for (var i = 0; i < 12; i++) await s.PressAsync(Key.Up);
-        Assert.True(s.Find<Border>("InstrumentPanel").IsVisualAncestorOf((Visual)s.Focused!), "the top must be reachable again");
-        Assert.Equal(0, s.Find<ScrollViewer>("Scroller").Offset.Y);
+        // Under the chart: every app, in a card that keeps the remote to itself.
+        await s.PressAsync(Key.Down);
+        Assert.Same(s.Find<Button>("AllAppsButton"), s.Focused);
+        await s.PressAsync(Key.Enter);
+        Assert.True(s.Find<Border>("Card").IsEffectivelyVisible);
+        s.Save("tv-apps");
+        for (var i = 0; i < 4; i++) await s.PressAsync(Key.Up);
+        Assert.True(s.Find<Border>("Card").IsVisualAncestorOf((Visual)s.Focused!), "the focus left the card");
+        Assert.True(s.View.GoBack());
+        await s.SettleAsync();
+        Assert.Same(s.Find<Button>("AllAppsButton"), s.Focused);
+
+        for (var i = 0; i < 6; i++) await s.PressAsync(Key.Up);
+        Assert.True(s.Find<Border>("TvCluster").IsVisualAncestorOf((Visual)s.Focused!), "the top must be reachable again");
+        for (var i = 0; i < 8; i++) await s.PressAsync(Key.Right);
+        Assert.Same(s.Find<Button>("SettingsButton"), s.Focused);
+        await s.PressAsync(Key.Enter);
+        s.Save("tv-settings");
+        Assert.True(s.Find<Border>("Card").IsEffectivelyVisible);
     });
 
     [Fact]
-    public Task Tv_limit_can_be_set_with_only_a_remote() => OnScreen(960, 540, new Tv(), ThemeVariant.Dark, async s =>
+    public Task Tv_limit_can_be_set_with_only_a_remote() => OnScreen(960, 540, new On(DeviceKind.Tv), ThemeVariant.Dark, async s =>
     {
         s.Model.SelectNetwork("wifi:Office");
         await s.SettleAsync();
@@ -195,9 +411,92 @@ public class DashboardTests
         await s.PressAsync(Key.Enter); // the plus button has the focus
         s.Save("tv-limit");
         await s.PressAsync(Key.Down);
+        Assert.Equal("Save limit", Screen.Says((Button)s.Focused!));
         await s.PressAsync(Key.Enter);
         await s.SettleAsync();
         Assert.Equal(55_000_000_000, s.Model.Limit);
         Assert.Same(s.Find<Button>("LimitButton"), s.Focused);
+        s.Save("tv-limit-set");
     });
+
+    [Fact]
+    public async Task Tv_offers_an_update_once_then_keeps_it_in_settings()
+    {
+        var feed = new Feed();
+        var platform = new On(DeviceKind.Tv) { Updates = new(new UsageStore(":memory:"), TimeProvider.System, new NoInstaller(Path.GetTempPath()), handler: feed) };
+        await OnScreen(1280, 720, platform, ThemeVariant.Dark, async s =>
+        {
+            await platform.Updates!.StartAsync();
+            await s.SettleAsync();
+            var card = s.Find<Border>("Card");
+            Assert.True(card.IsEffectivelyVisible);
+            Assert.Equal("Update", Screen.Says((Button)s.Focused!));
+            s.Save("tv-update");
+            await s.PressAsync(Key.Enter);
+            await s.SettleAsync(1);
+            Assert.Equal(1, feed.Downloads);
+            Assert.Contains(s.Texts, t => t.Contains("didn't finish"));
+            Assert.True(card.IsVisualAncestorOf((Visual)s.Focused!), "the remote lost its place when the download failed");
+            s.Save("tv-update-failed");
+
+            await s.PressAsync(Key.Right);
+            Assert.Equal("Not now", Screen.Says((Button)s.Focused!));
+            await s.PressAsync(Key.Enter);
+            Assert.False(card.IsEffectivelyVisible);
+            Assert.Same(s.Find<Button>("SettingsButton"), s.Focused);
+            Assert.True(s.Shows("UpdateDot"));
+            await s.PressAsync(Key.Enter);
+            Assert.Contains(s.Texts, t => t.Contains("9.9.9"));
+            s.Save("tv-settings-update");
+        });
+    }
+
+    [Fact]
+    public Task Tv_asks_for_access_first() => OnScreen(1280, 720, new Locked(DeviceKind.Tv, hasScreen: false), ThemeVariant.Dark, async s =>
+    {
+        Assert.True(s.Shows("AccessScreen"));
+        s.Save("tv-access");
+        Assert.Equal("Open settings", Screen.Says((Button)s.Focused!));
+        Assert.Contains(s.View.GetVisualDescendants().OfType<SelectableTextBlock>(), t => t.Text!.StartsWith("adb shell"));
+
+        // The languages are one press of Up away, and choosing one keeps the remote there.
+        await s.PressAsync(Key.Up);
+        Assert.IsType<RadioButton>(s.Focused);
+        await s.PressAsync(Key.Right);
+        await s.PressAsync(Key.Enter);
+        await s.SettleAsync(1);
+        Assert.Equal("fr", Words.Language);
+        Assert.Equal("Français", (s.Focused as RadioButton)?.Content);
+        s.Save("tv-access-fr");
+        await s.PressAsync(Key.Left);
+        await s.PressAsync(Key.Enter);
+        await s.SettleAsync(1);
+        Assert.Equal("en", Words.Language);
+
+        await s.PressAsync(Key.Down);
+        Assert.Equal("Open settings", Screen.Says((Button)s.Focused!));
+        await s.PressAsync(Key.Enter);
+        Assert.Contains("This device has no usage access screen.", s.Texts);
+        await s.PressAsync(Key.Right);
+        Assert.Equal("Not now", Screen.Says((Button)s.Focused!));
+        await s.PressAsync(Key.Enter);
+        Assert.False(s.Shows("AccessScreen"));
+
+        // With no access there are no apps to list, so the request takes their row.
+        Assert.True(s.Shows("TourCard"));
+        s.Save("tv-tour-1");
+        for (var stop = 2; stop <= 4; stop++)
+        {
+            await s.PressAsync(Key.Enter);
+            s.Save($"tv-tour-{stop}");
+        }
+        Assert.True(s.View.GoBack()); // Back goes one stop back
+        Assert.Contains("Move through time", s.Texts);
+        await s.PressAsync(Key.Enter);
+        await s.PressAsync(Key.Enter);
+        Assert.False(s.Shows("TourCard"));
+        Assert.True(s.Shows("AccessCard"));
+        Assert.False(s.Shows("AllAppsButton"));
+        s.Save("tv-no-access");
+    }, newcomer: true);
 }

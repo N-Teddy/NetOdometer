@@ -13,15 +13,16 @@ internal sealed class AndroidAppCatalog(Context context) : IAppCatalog
     public const string Removed = "android:removed", Tethering = "android:tethering";
     private const int IconSize = 84;
 
-    private readonly ConcurrentDictionary<string, AppIdentity> _cache = new();
+    private readonly ConcurrentDictionary<string, AppIdentity?> _cache = new();
 
-    public AppIdentity Find(string key, IReadOnlyList<string> ids) => _cache.GetOrAdd(key, _ => ids[0] switch
+    // Names this app makes up are in its own language, so they are not kept: the language can change.
+    public AppIdentity Find(string key, IReadOnlyList<string> ids) => ids[0] switch
     {
-        Removed => new("Removed apps", null),
-        Tethering => new("Shared through hotspot", null),
-        "System" => new("Android system", null),
-        var package => FromPackage(package) ?? new(AppNames.Fallback(package), null),
-    });
+        Removed => new(Words.Get("app.removed"), null),
+        Tethering => new(Words.Get("app.hotspot"), null),
+        "System" => new(Words.Get("app.android"), null),
+        var package => _cache.GetOrAdd(key, _ => FromPackage(package)) ?? new(AppNames.Fallback(package), null),
+    };
 
     private AppIdentity? FromPackage(string package)
     {

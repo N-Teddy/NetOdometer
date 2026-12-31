@@ -1,28 +1,45 @@
-using System.Globalization;
+using System.ComponentModel;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Controls.Platform;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
-using Avalonia.Input.TextInput;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using NetOdometer.Core;
 
 namespace NetOdometer.Shared;
 
-/// <summary>The whole dashboard, for desktop windows, phones and TVs.</summary>
+/// <summary>
+/// The whole dashboard, laid out three ways: for a window on a computer, for a phone and for a TV.
+/// The pieces (the drums, the chart, the list of networks and so on) exist once and are moved into
+/// whichever layout is in use. Cards, the walkthrough and Android's first screen are in the other parts of this class.
+/// </summary>
 public partial class DashboardView : UserControl
 {
-    private const double NarrowBelow = 720, ShortBelow = 560;
+    private const double NarrowBelow = 720, ShortBelow = 560, TvWidth = 1280, RailWidth = 256, GaugesNeed = 730;
+    private const string TourSeen = "tour-seen", AccessAsked = "access-asked";
+
+    private enum Form { Desk, Phone, Tv }
 
     private readonly MainViewModel _model;
     private readonly PlatformServices _platform;
-    private AccessRequest? _access;
-    private (bool Narrow, bool Scrolls, Thickness Edges)? _layout;
+    private readonly Run _limitLead = new() { FontWeight = FontWeight.SemiBold }, _limitRest = new();
+    private IDisposable? _leadColour;
+    private Form _form = Form.Desk;
+    private (Form Form, bool Stacked, Thickness Edges)? _layout;
     private Thickness _edges;
-    private Flyout? _flyout;
+    private Size _size = new(1080, 860);
+    private string? _netKey;
+    private bool _started;
 
     public DashboardView() : this(new MainViewModel(new DemoUsageSource(TimeProvider.System), new UsageStore(":memory:"), TimeProvider.System), new PlatformServices()) { }
 
@@ -30,86 +47,290 @@ public partial class DashboardView : UserControl
     {
         InitializeComponent();
         (_model, _platform) = (model, platform);
+        model.Device = platform.Device;
+        if (platform.IsTv) model.ProgramsShown = 3; // the rest are one press away, in a card
         DataContext = model;
-        Chart.BarOpened += (_, bar) => { _model.Open(bar); };
-        model.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(MainViewModel.Kind)) ShowKind();
-            if (e.PropertyName == nameof(MainViewModel.LimitLevel)) ShowLimitLevel();
-            if (e.PropertyName == nameof(MainViewModel.CanSetLimit)) LeadToCards();
-        };
-        ShowKind();
-        ShowLimitLevel();
-        ApplyLayout(false, false);
+
+        // Inside the panel, Ink, Muted, Line and the rest mean the panel's own colours.
+        foreach (var surface in new Control[] { Rail, DeskCluster, PhoneCluster, TvCluster, AccessScreen })
+            surface.Resources.MergedDictionaries.Add((ResourceDictionary)AvaloniaXamlLoader.Load(new Uri("avares://NetOdometer.Shared/PanelColours.axaml")));
+        LimitSay.Inlines = [_limitLead, _limitRest];
+
+        NetList.AddHandler(Button.ClickEvent, OnNetworkRow);
+        Chart.BarOpened += (_, bar) => { Chart.ClearRead(); _model.Open(bar); };
+        Chart.ReadChanged += (_, _) => ShowReadout();
+        DeskScroller.SizeChanged += (_, _) => FitChart();
+        DeskPage.SizeChanged += (_, _) => FitChart();
+        Root.SizeChanged += (_, _) => PlaceOverlays();
+        Card.SizeChanged += (_, _) => PlaceCard();
+        TourCard.SizeChanged += (_, _) => PlaceTour();
+        ActualThemeVariantChanged += (_, _) => ShowTheme();
+        model.PropertyChanged += OnModelChanged;
         if (platform.Updates is { } updates) updates.PropertyChanged += (_, _) => ShowUpdate();
-        ShowUpdate();
+
+        // Some remotes send Select for the middle button, which the standard controls ignore; and a TV has only arrows.
+        AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
+        // Remember which network the focus is on: its row is made anew whenever the figures change.
+        AddHandler(GotFocusEvent, (_, e) => _netKey = e.Source is Control { DataContext: UsageRow row } on && NetList.IsVisualAncestorOf(on) ? row.Key : null, RoutingStrategies.Bubble);
+
+        ApplyLayout(_size);
+        ApplyWords();
+        ShowTheme();
+        ShowKind();
         RefreshAccess();
-        if (platform.IsTv)
-        {
-            Classes.Add("tv");
-            FontSize = 17;
-            Chart.TextSize = 14;
-            Chart.Height = 210;
-            XYFocus.SetNavigationModes(this, XYFocusNavigationModes.Enabled);
-            // Reaching the top row should also bring back the margin above it.
-            Toolbar.AddHandler(GotFocusEvent, (_, _) => Dispatcher.UIThread.Post(() => Scroller.Offset = default, DispatcherPriority.Background));
-            // Start on the tabs, so the first press of the remote does something visible.
-            Loaded += (_, _) => Dispatcher.UIThread.Post(() => MonthTab.Focus(NavigationMethod.Directional), DispatcherPriority.Background);
-        }
-        // Some remotes send Select for the middle button, which the standard controls ignore.
-        AddHandler(KeyDownEvent, OnRemoteSelect, RoutingStrategies.Tunnel);
+        Loaded += (_, _) => Dispatcher.UIThread.Post(Start, DispatcherPriority.Background);
+    }
+
+    /// <summary>The first time it is on screen: where a remote starts, and what a newcomer is shown.</summary>
+    private void Start()
+    {
+        if (_started) return;
+        _started = true;
+        if (!AccessScreen.IsVisible && !_model.Remembers(TourSeen)) StartTour();
+        else if (_platform.IsTv) FirstFocus()?.Focus(NavigationMethod.Directional);
+        ShowUpdate();
     }
 
     /// <summary>True if the Back button closed something. If not, the system should leave the app.</summary>
     public bool GoBack()
     {
-        if (_flyout is not { IsOpen: true }) return false;
-        _flyout.Hide();
-        return true;
+        if (Layer.IsVisible) { CloseCard(); return true; }
+        if (TourLayer.IsVisible) { TourBack(); return true; }
+        if (Callout.IsVisible) { Chart.ClearRead(); return true; }
+        return false;
     }
 
-    /// <summary>Call when the app comes back to the front, in case access was granted meanwhile.</summary>
-    public void RefreshAccess()
+    // ---------- Words ----------
+
+    /// <summary>Everything this screen says for itself, in the language in use. The figures come from the model.</summary>
+    private void ApplyWords()
     {
-        _access = _platform.GetAccessRequest();
-        AccessCard.IsVisible = _access is not null;
-        AccessTitle.Text = _access?.Title;
-        AccessText.Text = _access?.Text;
-        AccessButton.Content = _access?.Button;
-        AccessButton.IsVisible = _access?.Open is not null;
-        LeadToCards();
+        (DayTab.Content, WeekTab.Content, MonthTab.Content, YearTab.Content) = (Words.Get("day"), Words.Get("week"), Words.Get("month"), Words.Get("year"));
+        AutomationProperties.SetName(Tabs, Words.Get("period"));
+        AutomationProperties.SetName(EarlierButton, Words.Get("earlier"));
+        AutomationProperties.SetName(LaterButton, Words.Get("later"));
+        NetsHeading.Text = Words.Get("networks");
+        CoverText.Text = PhoneFoot.Text = Words.Format("figuresCover", Words.Device(_platform.Device));
+        SettingsLabel.Text = Words.Get("settings");
+        (DownLabel.Text, UpLabel.Text) = (Words.Get("down"), Words.Get("up"));
+        (AgoLabel.Text, NowLabel.Text) = (Words.Get("minuteAgo"), Words.Get("rightNow"));
+        AutomationProperties.SetName(Trace, Words.Get("speedSays"));
+        (DownloadLabel.Text, UploadLabel.Text) = (Words.Get("download"), Words.Get("upload"));
+        (AccessLead.Text, AccessRest.Text) = Words.Lead(Words.Get("banner"));
+        AccessRest.Text = AccessRest.Text.Trim();
+        AccessButtonText.Text = Words.Get("bannerBtn");
+        ShowBack();
+        ShowLimit();
+        ShowReadout();
+        ShowUpdate();
     }
 
+    private void OnWordsChanged()
+    {
+        _platform.Updates?.Relabel();
+        ApplyWords();
+    }
+
+    // ---------- What the model says ----------
+
+    private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        bool Is(params string[] names) => string.IsNullOrEmpty(e.PropertyName) || names.Contains(e.PropertyName);
+        if (Is(nameof(MainViewModel.Kind))) ShowKind();
+        if (Is(nameof(MainViewModel.BackText), nameof(MainViewModel.BackShort))) ShowBack();
+        if (Is(nameof(MainViewModel.LimitLevel), nameof(MainViewModel.LimitLead), nameof(MainViewModel.LimitRest), nameof(MainViewModel.LimitHint),
+               nameof(MainViewModel.ShowLimit), nameof(MainViewModel.CanSetLimit), nameof(MainViewModel.LimitButtonText))) ShowLimit();
+        if (Is(nameof(MainViewModel.AppRows))) ShowApps();
+        if (Is(nameof(MainViewModel.Bars), nameof(MainViewModel.EmptyText), nameof(MainViewModel.Kind), nameof(MainViewModel.DownloadText), nameof(MainViewModel.UploadText))) ShowReadout();
+        if (Is(nameof(MainViewModel.NetworkRows))) KeepNetworkFocus();
+    }
+
+    private void ShowKind()
+    {
+        var tab = _model.Kind switch { PeriodKind.Day => DayTab, PeriodKind.Week => WeekTab, PeriodKind.Year => YearTab, _ => MonthTab };
+        tab.IsChecked = true;
+    }
+
+    private RadioButton KindTab => _model.Kind switch { PeriodKind.Day => DayTab, PeriodKind.Week => WeekTab, PeriodKind.Year => YearTab, _ => MonthTab };
+
+    /// <summary>On a TV the top row is shared with everything else, so the way back is said in two words.</summary>
+    private void ShowBack()
+    {
+        var had = BackButton.IsKeyboardFocusWithin;
+        BackButton.IsVisible = _model.BackText is not null;
+        BackLabel.Text = _form == Form.Tv ? _model.BackShort : _model.BackText;
+        // Back at the present the button goes away, which would strand a remote with nothing focused.
+        if (had && !BackButton.IsVisible) KindTab.Focus(NavigationMethod.Directional);
+    }
+
+    private void ShowLimit()
+    {
+        var (level, scale) = (_model.LimitLevel, _model.ShowLimit);
+        LimitBlock.Classes.Set("lv1", scale && level == 1);
+        LimitBlock.Classes.Set("lv2", scale && level == 2);
+        (_limitLead.Text, _limitRest.Text) = scale ? (_model.LimitLead, _model.LimitRest) : ("", _model.LimitHint ?? "");
+        LimitSay.Classes.Set("muted", !scale);
+        LimitSay.Classes.Set("small", !scale);
+        LimitBell.IsVisible = _model.Limit is null;
+
+        // The strong start of the line takes the colour of the warning; the rest stays as it is.
+        _leadColour?.Dispose();
+        _leadColour = scale && level > 0 ? _limitLead.Bind(TextElement.ForegroundProperty, LimitSay.GetResourceObservable(level == 2 ? "CritText" : "WarnText")) : null;
+        if (_leadColour is null) _limitLead.ClearValue(TextElement.ForegroundProperty);
+        ArrangeLimit();
+    }
+
+    /// <summary>With a scale: what is left, then the button. Without: the button, then what it is for.</summary>
+    private void ArrangeLimit()
+    {
+        var scale = _model.ShowLimit;
+        var stacked = _form == Form.Tv || _form == Form.Phone && !scale;
+        var buttonFirst = !scale;
+        LimitLine.ColumnDefinitions = new(stacked ? "*" : buttonFirst ? "Auto,*" : "*,Auto");
+        Grid.SetRow(LimitButton, stacked && !buttonFirst ? 1 : 0);
+        Grid.SetColumn(LimitButton, stacked || buttonFirst ? 0 : 1);
+        Grid.SetRow(LimitSay, stacked && buttonFirst ? 1 : 0);
+        Grid.SetColumn(LimitSay, stacked || !buttonFirst ? 0 : 1);
+        var gap = _form == Form.Tv ? 12 : 8;
+        LimitButton.Margin = stacked ? new(0, buttonFirst ? 0 : gap + 2, 0, 0) : buttonFirst ? default : new(16, 0, 0, 0);
+        LimitSay.Margin = stacked ? new(0, buttonFirst ? gap : 0, 0, 0) : buttonFirst ? new(12, 0, 0, 0) : default;
+        LimitEndText.IsVisible = _form != Form.Tv; // in that narrow column the two bells would touch
+    }
+
+    /// <summary>The line above the chart reads out the bar under the pointer or the focus.</summary>
+    private void ShowReadout()
+    {
+        Readout.Children.Clear();
+        var bar = Chart.Read;
+        ShowCallout(bar);
+        // A TV has no width for both the bar's figures and the period's, so there the key gives the bar's while one is read.
+        var inKey = _form == Form.Tv && bar is { IsFuture: false };
+        (DownloadFigure.Text, UploadFigure.Text) = inKey ? (ByteText.Size(bar!.Traffic.Received), ByteText.Size(bar.Traffic.Sent)) : (_model.DownloadText, _model.UploadText);
+        if (_form == Form.Phone || bar is null)
+        {
+            // Nothing is being read, so say what selecting a bar would do.
+            var hint = _model.EmptyText is not null ? null : _model.Kind switch
+            {
+                PeriodKind.Day => null,
+                PeriodKind.Year => Words.For(_platform.Device, "hintMonth"),
+                _ => Words.For(_platform.Device, "hintDay"),
+            };
+            if (hint is not null) Readout.Children.Add(new TextBlock { Text = hint, Classes = { "muted" }, TextTrimming = TextTrimming.CharacterEllipsis });
+            return;
+        }
+        if (bar.IsFuture)
+        {
+            var (lead, rest) = Words.Lead(Words.Format("toCome", bar.FullLabel));
+            if (lead.Length > 0) Readout.Children.Add(new TextBlock { Text = lead, Classes = { "strong" } });
+            Readout.Children.Add(new TextBlock { Text = rest.Trim(), Classes = { "muted" } });
+            return;
+        }
+        Readout.Children.Add(new TextBlock { Text = bar.FullLabel, Classes = { "strong" } });
+        Readout.Children.Add(new TextBlock { Text = ByteText.Size(bar.Traffic.Total), Classes = { "strong" } });
+        if (inKey) return;
+        Readout.Children.Add(Figure("down", ByteText.Size(bar.Traffic.Received)));
+        Readout.Children.Add(Figure("up", ByteText.Size(bar.Traffic.Sent)));
+    }
+
+    /// <summary>A square of the colour of download or upload, and an amount.</summary>
+    private static StackPanel Figure(string which, string text) => new()
+    {
+        Orientation = Orientation.Horizontal,
+        Children = { new Border { Classes = { "sw", which } }, new TextBlock { Text = text, Classes = { "muted" } } },
+    };
+
+    /// <summary>A finger has no hover, so on a phone the bar that was tapped is read out on the chart, with the way into it.</summary>
+    private void ShowCallout(Bar? bar)
+    {
+        if (_form != Form.Phone || bar is null) { Callout.IsVisible = false; return; }
+        var box = new StackPanel { Spacing = 3 };
+        box.Children.Add(new TextBlock { Text = bar.FullLabel, Classes = { "strong" }, FontSize = 14 });
+        if (bar.IsFuture) box.Children.Add(new TextBlock { Text = Words.Get("toComeShort"), Classes = { "muted" }, FontSize = 14 });
+        else
+        {
+            box.Children.Add(new TextBlock { Text = ByteText.Size(bar.Traffic.Total), FontSize = 20, FontWeight = FontWeight.SemiBold });
+            box.Children.Add(Figure("down", ByteText.Size(bar.Traffic.Received)));
+            box.Children.Add(Figure("up", ByteText.Size(bar.Traffic.Sent)));
+            if (_model.Kind != PeriodKind.Day)
+            {
+                var open = new Button { Classes = { "a", "solid" }, Height = 36, Padding = new(14, 0), Margin = new(0, 7, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Content = Words.Get(_model.Kind == PeriodKind.Year ? "seeDays" : "seeHours") };
+                open.Click += (_, _) => Chart.OpenRead();
+                box.Children.Add(open);
+            }
+        }
+        Callout.Child = box;
+        // On the side away from the bar, so the bar itself stays in view.
+        Callout.HorizontalAlignment = Chart.ReadIndex < (_model.Bars.Count + 1) / 2 ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        Callout.IsVisible = true;
+    }
+
+    /// <summary>A TV names its three busiest apps under the chart. The whole list is in a card.</summary>
+    private void ShowApps()
+    {
+        TvApps.ItemsSource = _model.AppRows.Take(3).ToList();
+        if (_appsList is not null) _appsList.ItemsSource = _model.AppRows;
+    }
+
+    private void KeepNetworkFocus()
+    {
+        if (_netKey is not { } key) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_netKey != key || TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Visual { IsEffectivelyVisible: true }) return;
+            NetList.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.DataContext is UsageRow row && row.Key == key)?.Focus(NavigationMethod.Directional);
+        }, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>A new version: said once, with one button. Nothing is downloaded until it is pressed.</summary>
     private void ShowUpdate()
     {
         var updates = _platform.Updates;
-        UpdateCard.IsVisible = updates?.Title is not null;
-        (UpdateTitle.Text, UpdateText.Text, UpdateButton.Content) = (updates?.Title, updates?.Text, updates?.ButtonText);
-        // Not switched off while busy: that would strand a TV remote with nothing focused. Pressing it again does nothing.
-        UpdateButton.Opacity = updates?.IsBusy == true ? 0.5 : 1;
-        LeadToCards();
+        var offered = updates?.Title is not null;
+        var working = updates?.Stage is UpdateStage.Downloading or UpdateStage.Installing;
+        UpdateCard.IsVisible = offered && _form != Form.Tv;
+        (UpdateTitle.Text, UpdateText.Text, UpdateButtonText.Text) = (updates?.Title, updates?.Text, updates?.ButtonText);
+        UpdateButton.IsVisible = !working;
+        UpdateBar.IsVisible = working;
+        UpdateBar.Share = updates?.Stage == UpdateStage.Installing ? 1 : Math.Max(0, updates?.Percent ?? 0) / 100.0;
+        UpdateDot.IsVisible = offered && _form == Form.Tv;
+        AutomationProperties.SetName(SettingsButton, offered && _form == Form.Tv ? $"{Words.Get("settings")}, {updates!.Title}" : Words.Get("settings"));
+        ShowUpdateCard();
     }
 
-    /// <summary>On a TV, Down goes to what is straight below, which would skip the cards' buttons at the left edge.</summary>
-    private void LeadToCards()
+    // ---------- What the buttons do ----------
+
+    private void OnPeriodTab(object? sender, RoutedEventArgs e)
     {
-        if (!_platform.IsTv) return;
-        var update = UpdateCard.IsVisible ? UpdateButton : null;
-        var access = AccessCard.IsVisible && AccessButton.IsVisible ? AccessButton : null;
-        var first = update ?? access;
-        foreach (var control in new Control[] { NetworkButton, DayTab, WeekTab, MonthTab, YearTab, EarlierButton, LaterButton, SettingsButton })
-            XYFocus.SetDown(control, (_model.CanSetLimit ? LimitButton : first)!); // null means the usual choice
-        XYFocus.SetDown(LimitButton, first!);
-        XYFocus.SetDown(UpdateButton, access ?? (InputElement)Chart);
-        XYFocus.SetDown(AccessButton, Chart);
-        XYFocus.SetUp(Chart, (access ?? update)!);
+        if (sender is RadioButton { IsChecked: true } tab && _model is not null)
+            _model.Kind = tab == DayTab ? PeriodKind.Day : tab == WeekTab ? PeriodKind.Week : tab == YearTab ? PeriodKind.Year : PeriodKind.Month;
     }
 
+    private void OnEarlier(object? sender, RoutedEventArgs e) => _model.Step(-1);
+
+    private void OnLater(object? sender, RoutedEventArgs e)
+    {
+        _model.Step(1);
+        // At the present this button switches off, which would strand a TV remote with nothing focused.
+        if (_platform.IsTv && !_model.CanGoForward) EarlierButton.Focus(NavigationMethod.Directional);
+    }
+
+    private void OnBack(object? sender, RoutedEventArgs e) => _model.GoToNow();
+    private void OnMoreApps(object? sender, RoutedEventArgs e) => _model.ToggleAllApps();
     private void OnUpdate(object? sender, RoutedEventArgs e) => _ = _platform.Updates?.InstallAsync();
+
+    private void OnNetworkRow(object? sender, RoutedEventArgs e)
+    {
+        if (e.Source is not Control { DataContext: UsageRow row }) return;
+        Chart.ClearRead();
+        _model.SelectNetwork(row.IsAll ? null : row.Key);
+    }
+
+    // ---------- Laying it out ----------
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        Words.Changed += OnWordsChanged;
         if (TopLevel.GetTopLevel(this) is not { } top) return;
         top.BackRequested += OnBackRequested;
         if (top.InsetsManager is not { } insets) return;
@@ -123,6 +344,7 @@ public partial class DashboardView : UserControl
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        Words.Changed -= OnWordsChanged;
         if (TopLevel.GetTopLevel(this) is { } top)
         {
             top.BackRequested -= OnBackRequested;
@@ -145,188 +367,139 @@ public partial class DashboardView : UserControl
         ApplyLayout(e.NewSize);
     }
 
+    private void ShowTheme() => Root.Classes.Set("light", ActualThemeVariant == ThemeVariant.Light);
+
     private void ApplyLayout(Size size)
     {
-        var narrow = size.Width - _edges.Left - _edges.Right < NarrowBelow && !_platform.IsTv;
-        // On a phone turned sideways a fixed panel would leave no room for the rest.
-        ApplyLayout(narrow, narrow || _platform.IsTv || size.Height < ShortBelow);
-    }
+        if (size.Width <= 0 || size.Height <= 0) size = _size;
+        _size = size;
+        var wide = size.Width - _edges.Left - _edges.Right;
+        // A phone turned sideways has no height for a panel that stays put.
+        var form = _platform.IsTv ? Form.Tv
+            : wide < NarrowBelow || size.Height < ShortBelow && _platform.Device == DeviceKind.Phone ? Form.Phone : Form.Desk;
+        var scale = form == Form.Tv ? size.Width / TvWidth : 1;
+        Scaler.LayoutTransform = scale == 1 ? null : new ScaleTransform(scale, scale);
+        // Beside the drums the speed needs room. Without it, it goes below them.
+        var stacked = form == Form.Desk && wide - RailWidth - 64 < GaugesNeed;
+        if (_layout == (form, stacked, _edges)) return;
+        _layout = (form, stacked, _edges);
+        _form = form;
 
-    private void ApplyLayout(bool narrow, bool scrolls)
-    {
-        if (_layout == (narrow, scrolls, _edges)) return;
-        _layout = (narrow, scrolls, _edges);
-        var (from, to) = scrolls ? (FixedPanel, ScrollingPanel) : (ScrollingPanel, FixedPanel);
-        from.Content = null;
-        to.Content = InstrumentPanel;
+        var (desk, phone, tv) = (form == Form.Desk, form == Form.Phone, form == Form.Tv);
+        Root.Classes.Set("desk", desk);
+        Root.Classes.Set("phone", phone);
+        Root.Classes.Set("tv", tv);
+        (DeskLayout.IsVisible, PhoneLayout.IsVisible, TvLayout.IsVisible) = (desk, phone, tv);
+        FontSize = tv ? 21 : 15;
 
-        // TVs may cut off the edges of the picture, so keep well clear of them.
-        var side = narrow ? 18 : _platform.IsTv ? 48 : 28;
+        void Put(Control piece, Border onDesk, Border onPhone, Border onTv)
+        {
+            var to = form switch { Form.Phone => onPhone, Form.Tv => onTv, _ => onDesk };
+            if (piece.Parent == to) return;
+            if (piece.Parent is Decorator from) from.Child = null;
+            to.Child = piece;
+        }
+        Put(Stepper, DeskStepper, PhoneStepper, TvStepper);
+        Put(BackButton, DeskBack, PhoneBack, TvBack);
+        Put(Tabs, DeskTabs, PhoneTabs, TvTabs);
+        Put(SettingsButton, DeskSettings, PhoneSettings, TvSettings);
+        Put(NetList, DeskNets, PhoneNets, TvNets);
+        Put(TotalBlock, DeskTotal, PhoneTotal, TvTotal);
+        Put(LimitBlock, DeskLimit, PhoneLimit, TvLimit);
+        Put(SpeedBlock, DeskSpeed, PhoneSpeed, TvSpeed);
+        Put(ChartSection, DeskChart, PhoneChart, TvChart);
+        Put(AppsSection, DeskApps, PhoneApps, DeskApps);
+        Put(UpdateCard, DeskUpdate, PhoneUpdate, DeskUpdate);
+        Put(AccessCard, DeskAccess, PhoneAccess, TvAccess);
+
+        // Networks: a column, or on a phone a few buttons side by side.
+        NetList.ItemTemplate = (IDataTemplate)Resources[phone ? "NetChip" : "NetRow"]!;
+        NetList.ItemsPanel = phone ? new FuncTemplate<Panel?>(() => new UniformGrid { Rows = 1, ColumnSpacing = 8 }) : new FuncTemplate<Panel?>(() => new StackPanel());
+
+        // The Settings button: a row with its name at the foot of the column, or just the drawing.
+        SettingsButton.Classes.Set("ghost", desk);
+        SettingsButton.Classes.Set("step", !desk);
+        SettingsButton.HorizontalAlignment = desk ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+        SettingsLabel.IsVisible = desk;
+
+        // The period.
+        When.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Stepper.HorizontalAlignment = phone ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+        Tabs.HorizontalAlignment = phone ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+
+        // The total, its limit and the speed.
+        LimitBlock.Margin = new(0, tv ? 28 : 18, 0, 0);
+        Grid.SetColumn(DeskSpeed, stacked ? 0 : 2);
+        Grid.SetRow(DeskSpeed, stacked ? 1 : 0);
+        DeskGauges.ColumnDefinitions = new(stacked ? "*,0,0" : "Auto,48,*");
+        DeskSpeed.Margin = stacked ? new(0, 24, 0, 0) : default;
+        SpeedFigures.Spacing = phone ? 18 : 28;
+        DownFigure.Orientation = UpFigure.Orientation = desk ? Orientation.Vertical : Orientation.Horizontal;
+        DownLabel.Classes.Set("small", desk);
+        UpLabel.Classes.Set("small", desk);
+        Trace.Margin = new(0, tv ? 10 : 6, 0, 0);
+
+        // The chart.
+        (Chart.AxisWidth, Chart.TextSize, Chart.LabelHeight) = tv ? (70, 16, 30) : (phone ? 42 : 48, 12.5, 26);
+        (Chart.BarShare, Chart.MaxLabels, Chart.Ring, Chart.ReadsFirst) = (phone ? 0.7 : 0.64, phone ? 8 : 31, tv ? 3 : 2, phone);
+        Chart.Height = tv ? double.NaN : 206;
+        ChartArea.Margin = new(0, phone ? 8 : 12, 0, 0);
+        TextElement.SetFontSize(Legend, tv ? 18 : phone ? 13.5 : 14);
+        TextElement.SetFontSize(Readout, tv ? 18 : phone ? 13.5 : 14);
+        Legend.Spacing = phone ? 12 : tv ? 20 : 18;
+        Readout.Spacing = tv ? 20 : 14;
+        // On a phone the line that reads a bar has a row of its own under the heading.
+        Grid.SetRow(Readout, phone ? 1 : 0);
+        Grid.SetColumn(Readout, phone ? 0 : 1);
+        Grid.SetColumnSpan(Readout, phone ? 3 : 1);
+        Readout.Margin = phone ? default : new(tv ? 24 : 18, 0);
+        Readout.MinHeight = phone ? 22 : 0;
+        ChartHead.MinHeight = tv ? 36 : 32;
+
+        // What asks for something.
+        UpdateCard.Classes.Set("inrail", desk);
+        UpdateButton.Classes.Set("line", desk);
+        UpdateButton.Classes.Set("solid", !desk);
+        DockPanel.SetDock(AccessButton, phone ? Avalonia.Controls.Dock.Bottom : Avalonia.Controls.Dock.Right);
+        AccessButton.Margin = phone ? new(0, 12, 0, 0) : new(tv ? 28 : 18, 0, 0, 0);
+        Toast.Margin = new(16, 0, 16, phone ? 132 + _edges.Bottom : 40);
+
+        // TVs may cut off the edges of the picture, and phones have their own bars: keep clear of both.
         StatusStrip.Height = _edges.Top;
-        InstrumentPanel.Padding = new(side + _edges.Left, _platform.IsTv ? 27 : 14, side + _edges.Right, narrow ? 20 : 26);
-        PageContent.Margin = new(side + _edges.Left, 20, side + _edges.Right, (_platform.IsTv ? 40 : 28) + _edges.Bottom);
+        Dock.Padding = new(14 + _edges.Left, 8, 14 + _edges.Right, 6 + _edges.Bottom);
+        PhoneCluster.Padding = new(20 + _edges.Left, 4, 20 + _edges.Right, 26);
+        PhonePage.Margin = new(20 + _edges.Left, 26, 20 + _edges.Right, 34);
+        Rail.Padding = new(14 + _edges.Left, 24 + _edges.Top, 14, 16 + _edges.Bottom);
+        DeskCluster.Padding = new(32, 20 + _edges.Top, 32 + _edges.Right, 28);
+        DeskPage.Margin = new(32, 28, 32 + _edges.Right, 32 + _edges.Bottom);
 
-        Grid.SetRow(Tabs, narrow ? 1 : 0);
-        Grid.SetColumn(Tabs, narrow ? 0 : 1);
-        Grid.SetColumnSpan(Tabs, narrow ? 3 : 1);
-        Tabs.Margin = narrow ? new(-4, 10, 0, 0) : new(14, 0, 0, 0);
-
-        Grid.SetRow(SpeedBlock, narrow ? 1 : 0);
-        Grid.SetColumn(SpeedBlock, narrow ? 0 : 1);
-        Gauges.ColumnDefinitions = new(narrow ? "*,0" : "Auto,*");
-        Gauges.Margin = new(0, narrow ? 16 : 24, 0, 0);
-        SpeedBlock.Margin = narrow ? new(0, 18, 0, 0) : new(44, 0, 0, 0);
-
-        Lists.ColumnDefinitions = new(narrow ? "*,0,0" : "2*,36,3*");
-        Grid.SetRow(Programs, narrow ? 1 : 0);
-        Grid.SetColumn(Programs, narrow ? 0 : 2);
-        Programs.Margin = narrow ? new(0, 22, 0, 0) : default;
+        ShowBack();
+        ArrangeLimit();
+        ShowReadout();
+        ShowApps();
+        ShowUpdate();
+        RefreshAccess();
+        if (Layer.IsVisible) CloseCard(false); // a card is built for one layout
+        if (AccessScreen.IsVisible) ShowAccessScreen();
+        if (TourLayer.IsVisible) Dispatcher.UIThread.Post(ShowStop, DispatcherPriority.Loaded);
+        FitChart();
     }
 
-    private void ShowKind()
+    /// <summary>
+    /// In a window the chart is as tall as the room left once the programs have theirs, within sensible bounds,
+    /// so that at the window's opening size nothing needs scrolling.
+    /// </summary>
+    private void FitChart()
     {
-        var tab = _model.Kind switch { PeriodKind.Day => DayTab, PeriodKind.Week => WeekTab, PeriodKind.Year => YearTab, _ => MonthTab };
-        tab.IsChecked = true;
+        if (_form != Form.Desk || DeskScroller.Bounds.Height <= 0 || Chart.Bounds.Height <= 0) return;
+        var others = DeskPage.Bounds.Height - Chart.Bounds.Height + DeskPage.Margin.Top + DeskPage.Margin.Bottom;
+        var height = Math.Clamp(Math.Floor(DeskScroller.Bounds.Height - others), 150, 206);
+        if (Math.Abs(Chart.Height - height) >= 1) Chart.Height = height;
     }
 
-    private void ShowLimitLevel() =>
-        LimitBar.Fill = Application.Current?.FindResource(_model.LimitLevel switch { 2 => "Critical", 1 => "Warning", _ => "PanelInk" }) as IBrush;
-
-    private void OnPeriodTab(object? sender, RoutedEventArgs e)
+    private void PlaceOverlays()
     {
-        if (sender is RadioButton { IsChecked: true } tab && _model is not null)
-            _model.Kind = tab == DayTab ? PeriodKind.Day : tab == WeekTab ? PeriodKind.Week : tab == YearTab ? PeriodKind.Year : PeriodKind.Month;
-    }
-
-    private void OnEarlier(object? sender, RoutedEventArgs e) => _model.Step(-1);
-
-    private void OnLater(object? sender, RoutedEventArgs e)
-    {
-        _model.Step(1);
-        // At the present this button switches off, which would strand a TV remote with nothing focused.
-        if (_platform.IsTv && !_model.CanGoForward) EarlierButton.Focus(NavigationMethod.Directional);
-    }
-
-    private void OnMoreApps(object? sender, RoutedEventArgs e) => _model.ToggleAllApps();
-    private void OnAccess(object? sender, RoutedEventArgs e) => _access?.Open?.Invoke();
-
-    private void OnNetworkRow(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Control { DataContext: UsageRow row }) _model.SelectNetwork(row.IsSelected ? null : row.Key);
-    }
-
-    private void OnRemoteSelect(object? sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Select || e.Source is not InputElement target) return;
-        e.Handled = true;
-        target.RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = Key.Enter, Source = target });
-        target.RaiseEvent(new KeyEventArgs { RoutedEvent = KeyUpEvent, Key = Key.Enter, Source = target });
-    }
-
-    private void OnNetworkButton(object? sender, RoutedEventArgs e)
-    {
-        var list = new StackPanel { MinWidth = 200 };
-        Button? current = null;
-        foreach (var choice in _model.Choices)
-        {
-            var item = new Button { Content = choice.Name, Classes = { "row" }, HorizontalAlignment = HorizontalAlignment.Stretch };
-            if (choice.Key == _model.SelectedKey) { item.Classes.Add("selected"); current = item; }
-            item.Click += (_, _) => { GoBack(); _model.SelectNetwork(choice.Key); };
-            list.Children.Add(item);
-        }
-        Open(NetworkButton, new ScrollViewer { Content = list, MaxHeight = 340 }, current);
-    }
-
-    private void OnSettings(object? sender, RoutedEventArgs e)
-    {
-        var box = new StackPanel { Spacing = 14 };
-        ToggleSwitch? startup = null, check = null;
-        if (_platform.CanStartAtLogin)
-        {
-            startup = new ToggleSwitch { Content = "Start when I log in", OnContent = "On", OffContent = "Off", IsChecked = _platform.StartsAtLogin };
-            startup.IsCheckedChanged += (_, _) =>
-            {
-                try { _platform.StartsAtLogin = startup.IsChecked == true; }
-                catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException) { startup.Content = $"This couldn't be changed: {error.Message}"; }
-            };
-            box.Children.Add(startup);
-        }
-        if (_platform.Updates is { } updates)
-        {
-            check = new ToggleSwitch { Content = "Check for new versions", OnContent = "On", OffContent = "Off", IsChecked = updates.IsEnabled };
-            check.IsCheckedChanged += (_, _) => updates.IsEnabled = check.IsChecked == true;
-            box.Children.Add(check);
-        }
-        box.Children.Add(new TextBlock { Text = _platform.About, TextWrapping = TextWrapping.Wrap });
-        box.Children.Add(new TextBlock { Text = "1 GB is 1,000 MB, as on most data plans. History stays on this device." + (_platform.Updates is { } u ? $" Version {u.Current}." : ""), TextWrapping = TextWrapping.Wrap, Classes = { "muted" } });
-        var close = new Button { Content = "Close", Classes = { "row" }, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(-10, 0, 0, 0) };
-        close.Click += (_, _) => GoBack();
-        box.Children.Add(close);
-        Open(SettingsButton, box, (Control?)startup ?? (Control?)check ?? close);
-    }
-
-    private void OnLimitButton(object? sender, RoutedEventArgs e)
-    {
-        var gb = _model.Limit is { } limit ? limit / (double)ByteText.GB : 50;
-        var input = new TextBox { Text = gb.ToString("0.###", CultureInfo.CurrentCulture), Width = 110, IsReadOnly = _platform.IsTv, Focusable = !_platform.IsTv };
-        TextInputOptions.SetContentType(input, TextInputContentType.Number);
-        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, IsVisible = false };
-
-        // Plus and minus make this usable with a remote, and quicker with a thumb.
-        Button StepButton(string text, string name, double by)
-        {
-            var b = new Button { Content = text, Classes = { "panel", "solid" }, MinWidth = 46 };
-            Avalonia.Automation.AutomationProperties.SetName(b, name);
-            b.Click += (_, _) =>
-            {
-                var value = ByteText.TryParseGB(input.Text ?? "", out var bytes) ? bytes / (double)ByteText.GB : 0;
-                input.Text = Math.Max(1, by > 0 ? Math.Floor(value / 5 + 1e-9) * 5 + by : Math.Ceiling(value / 5 - 1e-9) * 5 + by).ToString("0.###", CultureInfo.CurrentCulture);
-            };
-            return b;
-        }
-
-        var less = StepButton("−", "5 GB less", -5);
-        var more = StepButton("+", "5 GB more", 5);
-        var amount = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { less, input, more, new TextBlock { Text = "GB", VerticalAlignment = VerticalAlignment.Center } } };
-        var save = new Button { Content = "Save limit", Classes = { "panel", "solid" } };
-        async void Save()
-        {
-            if (!ByteText.TryParseGB(input.Text ?? "", out var bytes))
-            {
-                (error.Text, error.IsVisible) = ($"Enter the limit as a number of GB, such as {2.5.ToString(CultureInfo.CurrentCulture)}.", true);
-                return;
-            }
-            GoBack();
-            await _model.SetLimitAsync(bytes);
-            _platform.LimitSaved();
-        }
-        save.Click += (_, _) => Save();
-        input.KeyDown += (_, k) => { if (k.Key == Key.Enter) Save(); };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save } };
-        if (_model.Limit is not null)
-        {
-            var remove = new Button { Content = "Remove limit", Classes = { "row" } };
-            remove.Click += async (_, _) => { GoBack(); await _model.SetLimitAsync(null); };
-            buttons.Children.Add(remove);
-        }
-        Open(LimitButton, new StackPanel
-        {
-            Spacing = 12,
-            Children =
-            {
-                new TextBlock { Text = $"Monthly limit for {_model.SelectedChoice?.Name}", TextWrapping = TextWrapping.Wrap }, amount, error,
-                new TextBlock { Text = "You'll get a notification at 80% and 100%.", Classes = { "muted" }, TextWrapping = TextWrapping.Wrap }, buttons,
-            },
-        }, _platform.IsTv ? more : input);
-    }
-
-    private void Open(Button owner, Control content, Control? focus)
-    {
-        if (_platform.IsTv) XYFocus.SetNavigationModes(content, XYFocusNavigationModes.Enabled);
-        _flyout = new Flyout { Content = content, Placement = PlacementMode.BottomEdgeAlignedLeft, FlyoutPresenterClasses = { "card" } };
-        // The remote moves the focus into the card, so hand it back afterwards.
-        _flyout.Closed += (_, _) => { if (_platform.IsTv) owner.Focus(NavigationMethod.Directional); };
-        _flyout.ShowAt(owner);
-        Dispatcher.UIThread.Post(() => focus?.Focus(_platform.IsTv ? NavigationMethod.Directional : NavigationMethod.Unspecified), DispatcherPriority.Background);
+        PlaceCard();
+        PlaceTour();
     }
 }

@@ -5,14 +5,15 @@ namespace NetOdometer.Core;
 public enum PeriodKind { Day, Week, Month, Year }
 
 /// <summary>One bar on the chart.</summary>
-public sealed record Bar(DateTime LocalStart, string Label, string FullLabel, Traffic Traffic, bool IsFuture);
+/// <param name="IsNow">The hour, day or month that is still running.</param>
+public sealed record Bar(DateTime LocalStart, string Label, string FullLabel, Traffic Traffic, bool IsFuture, bool IsNow = false);
 
 /// <summary>A calendar day, week, month or year, and how it splits into bars.</summary>
 public sealed record Period(PeriodKind Kind, DateOnly Start)
 {
     public static Period Containing(PeriodKind kind, DateOnly day, CultureInfo? culture = null)
     {
-        var first = (culture ?? CultureInfo.CurrentCulture).DateTimeFormat.FirstDayOfWeek;
+        var first = (culture ?? Words.Culture).DateTimeFormat.FirstDayOfWeek;
         return new(kind, kind switch
         {
             PeriodKind.Week => day.AddDays(-(((int)day.DayOfWeek - (int)first + 7) % 7)),
@@ -38,25 +39,39 @@ public sealed record Period(PeriodKind Kind, DateOnly Start)
 
     public bool Contains(DateOnly day) => day >= Start && day < End;
 
+    /// <summary>The period as it reads in a sentence: "this month", "in November 2026", "yesterday".</summary>
     public string Describe(DateOnly today, CultureInfo? culture = null)
     {
-        var c = culture ?? CultureInfo.CurrentCulture;
-        if (Contains(today))
-            return Kind switch { PeriodKind.Day => "today", PeriodKind.Week => "this week", PeriodKind.Month => "this month", _ => "this year" };
-        if (Kind == PeriodKind.Day && Start == today.AddDays(-1)) return "yesterday";
+        var c = culture ?? Words.Culture;
+        if (Contains(today)) return Words.Get($"now.{Kind}");
+        if (Kind == PeriodKind.Day && Start == today.AddDays(-1)) return Words.Get("yesterday");
         return Kind switch
         {
-            PeriodKind.Week => $"{Start.ToString("d MMM", c)} to {End.AddDays(-1).ToString("d MMM yyyy", c)}",
-            PeriodKind.Month => Start.ToString("MMMM yyyy", c),
-            PeriodKind.Year => Start.Year.ToString(c),
-            _ => Start.ToString("ddd d MMM yyyy", c),
+            PeriodKind.Week => string.Format(c, Words.Get("when.week"), Start, End.AddDays(-1)),
+            PeriodKind.Month => string.Format(c, Words.Get("when.month"), Start),
+            PeriodKind.Year => string.Format(c, Words.Get("when.year"), Start),
+            _ => string.Format(c, Words.Get("when.day"), Start),
         };
+    }
+
+    /// <summary>The period by its date, for the label between the two arrows: "December 2026".</summary>
+    public string Title(CultureInfo? culture = null)
+    {
+        var c = culture ?? Words.Culture;
+        var last = End.AddDays(-1);
+        return Words.Capital(Kind switch
+        {
+            PeriodKind.Week => string.Format(c, Words.Get(Start.Month == last.Month ? "title.week" : "title.weekCross"), Start, last),
+            PeriodKind.Month => string.Format(c, Words.Get("title.month"), Start),
+            PeriodKind.Year => Start.Year.ToString(c),
+            _ => string.Format(c, Words.Get("title.day"), Start),
+        });
     }
 
     /// <summary>Splits hourly figures into bars: hours of a day, days of a week or month, months of a year.</summary>
     public IReadOnlyList<Bar> ToBars(IEnumerable<HourUsage> hours, TimeProvider clock, CultureInfo? culture = null)
     {
-        var c = culture ?? CultureInfo.CurrentCulture;
+        var c = culture ?? Words.Culture;
         var now = clock.GetLocalNow().DateTime;
         var sums = new Dictionary<DateTime, Traffic>();
         foreach (var h in hours)
@@ -74,14 +89,15 @@ public sealed record Period(PeriodKind Kind, DateOnly Start)
             _ => t.AddDays(1),
         })
         {
+            var next = Kind switch { PeriodKind.Day => t.AddHours(1), PeriodKind.Year => t.AddMonths(1), _ => t.AddDays(1) };
             var (label, full) = Kind switch
             {
-                PeriodKind.Day => (t.ToString("HH", c), $"{t.ToString("t", c)} to {t.AddHours(1).ToString("t", c)}"),
-                PeriodKind.Week => (t.ToString("ddd", c), t.ToString("dddd d MMMM", c)),
-                PeriodKind.Year => (t.ToString("MMM", c), t.ToString("MMMM yyyy", c)),
-                _ => (t.Day.ToString(c), t.ToString("dddd d MMMM", c)),
+                PeriodKind.Day => (t.ToString("HH", c), string.Format(c, Words.Get("bar.hour"), t, next)),
+                PeriodKind.Week => (string.Format(c, Words.Get("bar.weekday"), t), string.Format(c, Words.Get("bar.day"), t)),
+                PeriodKind.Year => (t.ToString("MMM", c), string.Format(c, Words.Get("title.month"), t)),
+                _ => (t.Day.ToString(c), string.Format(c, Words.Get("bar.day"), t)),
             };
-            bars.Add(new(t, label, full, sums.GetValueOrDefault(t), t > now));
+            bars.Add(new(t, label, Words.Capital(full), sums.GetValueOrDefault(t), t > now, t <= now && now < next));
         }
         return bars;
     }

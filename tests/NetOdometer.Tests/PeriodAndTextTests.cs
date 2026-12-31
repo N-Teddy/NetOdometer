@@ -74,7 +74,9 @@ public class PeriodAndTextTests
         var today = new DateOnly(2026, 12, 31);
         var month = Period.Containing(PeriodKind.Month, today, GB);
         Assert.Equal("this month", month.Describe(today, GB));
-        Assert.Equal("November 2026", month.Shift(-1).Describe(today, GB));
+        Assert.Equal("in November 2026", month.Shift(-1).Describe(today, GB));
+        Assert.Equal("November 2026", month.Shift(-1).Title(GB));
+        Assert.Equal("28 Dec to 3 Jan 2027", Period.Containing(PeriodKind.Week, today, GB).Title(GB));
         Assert.Equal("yesterday", new Period(PeriodKind.Day, today).Shift(-1).Describe(today, GB));
         Assert.False(month.Shift(-1).Contains(today));
     }

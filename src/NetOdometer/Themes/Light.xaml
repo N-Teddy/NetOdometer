@@ -1,11 +1,18 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <SolidColorBrush x:Key="Page" Color="#F2F6F6" />
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="clr-namespace:System;assembly=mscorlib">
+    <SolidColorBrush x:Key="Page" Color="#F6F4EC" />
     <SolidColorBrush x:Key="Raised" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="Hover" Color="#E3ECED" />
-    <SolidColorBrush x:Key="Line" Color="#D3DFE0" />
+    <SolidColorBrush x:Key="Hover" Color="#ECE9DC" />
+    <SolidColorBrush x:Key="Line" Color="#DAD6C6" />
     <SolidColorBrush x:Key="Ink" Color="#10242A" />
-    <SolidColorBrush x:Key="Muted" Color="#4C6167" />
-    <SolidColorBrush x:Key="Download" Color="#0083A3" />
-    <SolidColorBrush x:Key="Upload" Color="#D26A12" />
-    <SolidColorBrush x:Key="Tile" Color="#D5E4E6" />
+    <SolidColorBrush x:Key="OnInk" Color="#F6F4EC" />
+    <SolidColorBrush x:Key="Muted" Color="#536468" />
+    <SolidColorBrush x:Key="Download" Color="#00809E" />
+    <SolidColorBrush x:Key="Upload" Color="#C9650F" />
+    <SolidColorBrush x:Key="Tile" Color="#E5E2D3" />
+    <SolidColorBrush x:Key="Bad" Color="#B3261E" />
+    <SolidColorBrush x:Key="WarnText" Color="#855600" />
+    <SolidColorBrush x:Key="CritText" Color="#B3261E" />
+    <SolidColorBrush x:Key="Track" Color="#E4E0D1" />
+    <Color x:Key="ShadowColour">#10242A</Color>
+    <s:Double x:Key="ShadowStrength">0.24</s:Double>
 </ResourceDictionary>

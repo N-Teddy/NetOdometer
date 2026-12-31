@@ -10,7 +10,8 @@ internal sealed class UiTimer : IDisposable
     public UiTimer(TimeSpan interval, SynchronizationContext? ui, Action tick)
     {
         _interval = interval;
-        _timer = new Timer(_ =>
+        // Without the caller's context, which would carry the language in use when the timer was made into every tick.
+        using (ExecutionContext.SuppressFlow()) _timer = new Timer(_ =>
         {
             // The timer may have been stopped while a tick was on its way.
             if (ui is null) { if (_running) tick(); }

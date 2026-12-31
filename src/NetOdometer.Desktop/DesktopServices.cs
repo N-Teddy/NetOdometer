@@ -10,8 +10,6 @@ internal sealed class DesktopServices : PlatformServices
         ? Path.Combine(Home, "Library", "LaunchAgents", "io.github.n_teddy.netodometer.plist")
         : Path.Combine(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } config ? config : Path.Combine(Home, ".config"), "autostart", "netodometer.desktop");
 
-    public override string About => "Figures cover everything this computer sent and received since NetOdometer was installed, including traffic between devices at home. It counts while it is running, so leave it on.";
-
     public override bool CanStartAtLogin => !OperatingSystem.IsWindows();
 
     public override bool StartsAtLogin
