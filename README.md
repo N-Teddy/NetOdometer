@@ -46,17 +46,13 @@ On Android 13 and later the switch can be greyed out for apps from outside the P
 
 ### Android TV, Google TV or Fire TV
 
-1. Install the **Downloader** app from the TV's app store, and allow it to install apps. On a Fire TV that is under Settings, My Fire TV or Device & Software, Developer Options, Install unknown apps. If Developer Options is missing, open About and press the TV's name seven times.
-2. In Downloader, enter the address of the `.apk` from the releases page, and install it. A file manager app can also open it from a USB stick.
-3. Turn on usage access as above.
+**[Step-by-step guide for TVs](docs/install-on-tv.md)**, including what to do when the TV has no usage access screen. In short:
+
+1. Install the **Downloader** app from the TV's app store, and allow it to install apps.
+2. In Downloader, enter the address of the `.apk` from the releases page. If the TV asks what to open it with, choose **Package installer**.
+3. Turn on usage access when NetOdometer asks. If that screen doesn't work on your TV, choose **Not now**, or turn it on from a computer as the guide shows.
 
 Everything works with the remote. Newer Fire TV sticks with Amazon's Vega system can't install Android apps, so NetOdometer can't run on those.
-
-Some TVs have no usage access screen. With a computer that has [adb](https://developer.android.com/tools/adb), run this once:
-
-```
-adb shell appops set io.github.n_teddy.netodometer GET_USAGE_STATS allow
-```
 
 ### Linux
 
