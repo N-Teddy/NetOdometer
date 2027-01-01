@@ -6,6 +6,9 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Version>1.1.0</Version>
     <Authors>N-Teddy</Authors>
+    <!-- Whether this is the released app, or the development copy that keeps apart from it. See Edition.cs. -->
+    <Official Condition="'$(Official)' == ''">false</Official>
     <Product>NetOdometer</Product>
+    <Product Condition="'$(Official)' != 'true'">NetOdometer Dev</Product>
   </PropertyGroup>
 </Project>

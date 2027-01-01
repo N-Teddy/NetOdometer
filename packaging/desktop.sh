@@ -7,7 +7,7 @@ version=${2:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.pro
 out=artifacts/$rid-$version
 downloads=artifacts/downloads${2:+-$2} # a version given by hand is only for trying things
 mkdir -p "$out" "$downloads"
-dotnet publish src/NetOdometer.Desktop -c Release -r "$rid" --self-contained -p:Version="$version" -p:PublishSingleFile=true \
+dotnet publish src/NetOdometer.Desktop -c Release -r "$rid" --self-contained -p:Official=true -p:Version="$version" -p:PublishSingleFile=true \
   -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o "$out/publish"
 
 if [[ $rid == osx-* ]]; then

@@ -102,7 +102,7 @@ public class DashboardTests
     {
         Application.Current!.RequestedThemeVariant = theme;
         Words.Use(language);
-        var model = new MainViewModel(new DemoUsageSource(TimeProvider.System), new UsageStore(":memory:"), TimeProvider.System);
+        var model = new MainViewModel(new DemoUsageSource(MidMonth.Clock), new UsageStore(":memory:"), MidMonth.Clock);
         if (!newcomer) model.Remember("tour-seen");
         var view = new DashboardView(model, platform);
         var window = new Window { Width = width, Height = height, Content = view };
@@ -525,4 +525,13 @@ public class DashboardTests
         Assert.False(s.Shows("AllAppsButton"));
         s.Save("tv-no-access");
     }, newcomer: true);
+}
+
+/// <summary>A running clock that started on an afternoon in the middle of a month, so there is always a month to show.</summary>
+internal sealed class MidMonth : TimeProvider
+{
+    public static readonly TimeProvider Clock = new MidMonth();
+    private readonly TimeSpan _shift = new DateTimeOffset(2026, 5, 20, 15, 0, 0, TimeSpan.Zero) - DateTimeOffset.UtcNow;
+
+    public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + _shift;
 }

@@ -55,7 +55,7 @@ public sealed class Updates : INotifyPropertyChanged
     public Updates(UsageStore store, TimeProvider clock, IUpdateInstaller installer, Uri? feed = null, Version? current = null, HttpMessageHandler? handler = null)
     {
         (_store, _clock, _installer, _feed) = (store, clock, installer, feed ?? OfficialFeed);
-        Current = ThreeParts(current ?? typeof(Updates).Assembly.GetName().Version!);
+        Current = current is null ? Edition.Version : ThreeParts(current);
         _http = handler is null ? new() : new(handler);
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("NetOdometer", Current.ToString()));
         _timer = new(TimeSpan.FromHours(1), SynchronizationContext.Current, () => _ = CheckAsync());
@@ -243,7 +243,7 @@ public sealed class Updates : INotifyPropertyChanged
         throw new InvalidDataException();
     }
 
-    private static Version ThreeParts(Version v) => new(v.Major, v.Minor, Math.Max(0, v.Build));
+    internal static Version ThreeParts(Version v) => new(v.Major, v.Minor, Math.Max(0, v.Build));
 
     private void Set<T>(ref T field, T value, [CallerMemberName] string name = "")
     {

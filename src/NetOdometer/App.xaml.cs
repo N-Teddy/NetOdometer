@@ -11,7 +11,7 @@ namespace NetOdometer;
 
 public partial class App : Application
 {
-    private const string InstanceName = @"Local\NetOdometer";
+    private const string InstanceName = @"Local\" + Edition.Name;
 
     private Mutex? _instance;
     private EventWaitHandle? _showSignal;
@@ -50,7 +50,7 @@ public partial class App : Application
         try { _store = new UsageStore(demo ? ":memory:" : DatabasePath); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
         {
-            MessageBox.Show($"NetOdometer can't open its history file:\n{DatabasePath}\n\n{error.Message}\n\nClose any program using the file, or rename it to start a new history.", "NetOdometer");
+            MessageBox.Show($"{Edition.Name} can't open its history file:\n{DatabasePath}\n\n{error.Message}\n\nClose any program using the file, or rename it to start a new history.", Edition.Name);
             Shutdown();
             return;
         }
@@ -61,7 +61,9 @@ public partial class App : Application
         IUsageSource source = demo ? new DemoUsageSource(TimeProvider.System) : new WindowsUsageSource();
         var model = new MainViewModel(source, _store, TimeProvider.System, new AppCatalog());
         // --update-feed and --update-now are for trying an update before it is released; --demo --update makes one up.
-        var updates = !demo ? new Updates(_store, TimeProvider.System, new WindowsInstaller(Quit), Option(e.Args, "--update-feed") is { } feed ? new(feed) : null)
+        // The development copy is never replaced by a release.
+        var feed = Option(e.Args, "--update-feed");
+        var updates = !demo ? Edition.IsDev && feed is null ? null : new Updates(_store, TimeProvider.System, new WindowsInstaller(Quit), feed is null ? null : new(feed))
             : e.Args.Contains("--update") ? DemoRelease.Offer(_store) : null;
         _window = new MainWindow(model, updates);
         MainWindow = _window;
@@ -104,7 +106,7 @@ public partial class App : Application
     private static extern bool AllowSetForegroundWindow(int processId);
 
     private static string DatabasePath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetOdometer", "usage.db");
+        Edition.DatabaseIn(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
 
     private void CreateTray(MainViewModel model)
     {
@@ -122,7 +124,7 @@ public partial class App : Application
         void Label()
         {
             (open.Text, exit.Text) = (Words.Get("tray.open"), Words.Get("tray.exit"));
-            tray.Text = today is { } used ? $"NetOdometer\n{Words.Format("tray.today", ByteText.Size(used.Total))}" : "NetOdometer";
+            tray.Text = today is { } used ? $"{Edition.Name}\n{Words.Format("tray.today", ByteText.Size(used.Total))}" : Edition.Name;
         }
         Label();
         Words.Changed += _wordsChanged = Label; // the menu and the tip follow the language chosen in Settings
@@ -140,10 +142,10 @@ public partial class App : Application
         };
     }
 
-    /// <summary>Turns "start with Windows" on once, on first run. After that the user's choice stands.</summary>
+    /// <summary>Turns "start with Windows" on once, on first run. After that the user's choice stands. The development copy only starts when asked.</summary>
     private void RegisterStartup()
     {
-#if !DEBUG
+        if (Edition.IsDev) return;
         try
         {
             var firstRun = _store!.GetSetting("startup-offered") is null;
@@ -151,7 +153,6 @@ public partial class App : Application
             if (firstRun || StartupEntry.IsEnabled) StartupEntry.Set(true); // also corrects the path if the app was moved
         }
         catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException) { } // a managed PC may forbid it
-#endif
     }
 
     private void ShowWindow()

@@ -315,7 +315,7 @@
                                         <Border Name="PhoneSettings" DockPanel.Dock="Right" VerticalAlignment="Center" />
                                         <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                                             <c:Icon Kind="mark" Size="24" VerticalAlignment="Center" />
-                                            <TextBlock Text="NetOdometer" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <TextBlock Text="{x:Static core:Edition.Name}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </DockPanel>
                                     <!-- With more networks than fit, they slide sideways -->

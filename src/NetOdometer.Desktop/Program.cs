@@ -13,7 +13,7 @@ namespace NetOdometer.Desktop;
 
 internal static class Program
 {
-    private const string PipeName = "netodometer-show";
+    private const string PipeName = Edition.Id + "-show";
 
     public static string[] Args { get; private set; } = [];
     public static bool IsDemo => Args.Contains("--demo");
@@ -23,7 +23,7 @@ internal static class Program
         IsDemo ? new DemoUsageSource(TimeProvider.System) : new CounterUsageSource(new DesktopProbe(), store, TimeProvider.System, "noPrograms");
 
     public static UsageStore OpenStore() => new(IsDemo ? ":memory:"
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "NetOdometer", "usage.db"));
+        : Edition.DatabaseIn(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create)));
 
     [STAThread]
     public static int Main(string[] args)
@@ -40,7 +40,7 @@ internal static class Program
         if (IsDemo) return Start();
 
         // One copy per user. A second launch asks the first to show itself.
-        using var single = new Mutex(true, "netodometer-" + Environment.UserName, out var first);
+        using var single = new Mutex(true, Edition.Id + "-" + Environment.UserName, out var first);
         if (!first)
         {
             try
@@ -49,7 +49,7 @@ internal static class Program
                 pipe.Connect(2000);
                 pipe.WriteByte(1);
             }
-            catch (Exception e) when (e is TimeoutException or IOException) { Console.Error.WriteLine("NetOdometer is already running."); }
+            catch (Exception e) when (e is TimeoutException or IOException) { Console.Error.WriteLine(Edition.Name + " is already running."); }
             return 0;
         }
         _ = ListenAsync();
@@ -107,7 +107,7 @@ internal sealed class DesktopApp : SharedApp
         try { store = Program.OpenStore(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
         {
-            Console.Error.WriteLine($"NetOdometer can't open its history file. {e.Message}");
+            Console.Error.WriteLine($"{Edition.Name} can't open its history file. {e.Message}");
             desktop.Shutdown(1);
             return;
         }
@@ -115,8 +115,8 @@ internal sealed class DesktopApp : SharedApp
         if (Program.Option("--language") is { } language) Words.Use(language); else Words.Start(store);
         var services = new DesktopServices();
         var model = new MainViewModel(Program.CreateSource(store), store, TimeProvider.System);
-        // --update-feed and --update-now are for trying an update before it is released.
-        var updates = Program.IsDemo ? null : services.Updates = new Updates(store, TimeProvider.System, new DesktopInstaller(Quit), Program.Option("--update-feed") is { } feed ? new(feed) : null);
+        // --update-feed and --update-now are for trying an update before it is released. The development copy is never replaced by a release.
+        var updates = Program.IsDemo || (Edition.IsDev && Program.Option("--update-feed") is null) ? null : services.Updates = new Updates(store, TimeProvider.System, new DesktopInstaller(Quit), Program.Option("--update-feed") is { } feed ? new(feed) : null);
         _window = new MainWindow(model, services);
         void Quit() { _window!.IsExiting = true; desktop.Shutdown(); }
         // No desktop.MainWindow: that would show it even when starting quietly at login.
@@ -132,7 +132,7 @@ internal sealed class DesktopApp : SharedApp
         void Label()
         {
             (open.Header, exit.Header) = (Words.Get("tray.open"), Words.Get("tray.exit"));
-            tray.ToolTipText = today is { } used ? $"NetOdometer. {Words.Format("tray.today", ByteText.Size(used.Total))}" : "NetOdometer";
+            tray.ToolTipText = today is { } used ? $"{Edition.Name}. {Words.Format("tray.today", ByteText.Size(used.Total))}" : Edition.Name;
         }
         Label();
         Words.Changed += Label; // the menu and the tip follow the language chosen in Settings
@@ -148,9 +148,8 @@ internal sealed class DesktopApp : SharedApp
             Task.Run(() => DesktopServices.Notify(title, text));
         };
 
-#if !DEBUG
         // Counting only works while the app runs, so start at login unless the user turns that off.
-        if (!Program.IsDemo)
+        if (!Program.IsDemo && !Edition.IsDev)
         {
             try
             {
@@ -160,7 +159,6 @@ internal sealed class DesktopApp : SharedApp
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
-#endif
         if (!Program.Args.Contains("--tray")) ShowWindow();
         await model.StartAsync();
         if (updates is not null)
@@ -189,7 +187,7 @@ internal sealed class MainWindow : Window
     public MainWindow(MainViewModel model, PlatformServices services)
     {
         _model = model;
-        (Title, Width, Height, MinWidth, MinHeight) = ("NetOdometer", 1080, 860, 380, 480);
+        (Title, Width, Height, MinWidth, MinHeight) = (Edition.Name, 1080, 860, 380, 480);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Content = new DashboardView(model, services);
     }

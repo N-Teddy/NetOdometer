@@ -25,7 +25,7 @@ jobs:
         run: |
           version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
           package() {
-            dotnet publish src/NetOdometer -c Release -r win-x64 --self-contained -p:DebugType=none -p:Version=$1 -o artifacts/$1/NetOdometer
+            dotnet publish src/NetOdometer -c Release -r win-x64 --self-contained -p:Official=true -p:DebugType=none -p:Version=$1 -o artifacts/$1/NetOdometer
             mkdir -p "$2" && (cd artifacts/$1 && 7z a "../../$2/NetOdometer-$1-windows-x64.zip" NetOdometer > /dev/null)
           }
           package $version artifacts/downloads
@@ -105,20 +105,22 @@ jobs:
         run: |
           mkdir -p out artifacts/downloads artifacts/emulator
           version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
-          dotnet publish src/NetOdometer.Android -c Release -o artifacts/apk 2>&1 | tee out/build.txt
+          dotnet publish src/NetOdometer.Android -c Release -p:Official=true -o artifacts/apk 2>&1 | tee out/build.txt
           cp artifacts/apk/*-Signed.apk "artifacts/downloads/NetOdometer-$version-android.apk"
           signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
           print=$("$signer" verify --print-certs artifacts/downloads/*.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
           [[ -n $print ]] || { echo "::error::The app isn't signed."; exit 1; }
+          id=$("$(dirname "$signer")/aapt2" dump packagename artifacts/downloads/*.apk)
+          [[ $id == io.github.n_teddy.netodometer ]] || { echo "::error::This is the development copy ($id)."; exit 1; }
           echo "::notice title=Android signature::${{ steps.key.outputs.key }} key, certificate SHA-256 $print"
       - name: Build for the emulators
         run: |
           folder=$(mktemp -d) && bash packaging/android-key.sh "$folder" # test versions never get the permanent key
           export NETODOMETER_KEY_FILE=$folder/netodometer.p12 NETODOMETER_KEY_PASSWORD=$(cat "$folder/password.txt")
           echo "::add-mask::$NETODOMETER_KEY_PASSWORD"
-          dotnet publish src/NetOdometer.Android -c Release -p:ForEmulators=true -o artifacts/apk-emulator 2>&1 | tee out/build-emulator.txt
+          dotnet publish src/NetOdometer.Android -c Release -p:Official=true -p:ForEmulators=true -o artifacts/apk-emulator 2>&1 | tee out/build-emulator.txt
           cp artifacts/apk-emulator/*-Signed.apk artifacts/emulator/app.apk
-          dotnet publish src/NetOdometer.Android -c Release -p:ForEmulators=true -p:Version=9.9.9 -o artifacts/apk-newer 2>&1 | tee out/build-newer.txt
+          dotnet publish src/NetOdometer.Android -c Release -p:Official=true -p:ForEmulators=true -p:Version=9.9.9 -o artifacts/apk-newer 2>&1 | tee out/build-newer.txt
           cp artifacts/apk-newer/*-Signed.apk artifacts/emulator/NetOdometer-9.9.9-android.apk
       - uses: actions/upload-artifact@v4
         if: always()

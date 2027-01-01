@@ -65,7 +65,7 @@ public static partial class Words
     public static string Get(string key, string language) => Get(key, Tables[language]);
 
     private static string Get(string key, IReadOnlyDictionary<string, string> table) =>
-        table.TryGetValue(key, out var text) || Tables[English].TryGetValue(key, out text) ? text : key;
+        table.TryGetValue(key, out var text) || Tables[English].TryGetValue(key, out text) ? text.Replace("NetOdometer", Edition.Name, StringComparison.Ordinal) : key;
 
     public static string Format(string key, params object?[] args) => string.Format(Culture, Get(key), args);
 

@@ -242,7 +242,7 @@ public partial class DashboardView
             Grid.SetColumn(text, 1);
             facts.Children.Add(new Grid { ColumnDefinitions = new("14,*"), Margin = new(0, 0, 0, IsTv ? 12 : 10), Children = { dash, text } });
         }
-        var version = _platform.Updates is { } u ? Words.Format("versionLine", u.Current) : Words.Get("versionDemo");
+        var version = _platform.Updates is { } u ? Words.Format("versionLine", u.Current) : _model.VersionText;
         if (IsTv && _platform.Updates is { Title: { } title, Stage: UpdateStage.Offered or UpdateStage.Failed } offer)
         {
             // After Not now, the offer waits here.

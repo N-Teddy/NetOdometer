@@ -26,7 +26,7 @@ public class AndroidApp : AvaloniaAndroidApplication<DashboardApp>
     protected AndroidApp(nint handle, JniHandleOwnership transfer) : base(handle, transfer) { }
 }
 
-[Activity(Name = "io.github.n_teddy.netodometer.MainActivity", Label = "NetOdometer", Theme = "@style/AppTheme", MainLauncher = true, Exported = true, LaunchMode = LaunchMode.SingleTask,
+[Activity(Name = "io.github.n_teddy.netodometer.MainActivity", Label = Edition.Name, Theme = "@style/AppTheme", MainLauncher = true, Exported = true, LaunchMode = LaunchMode.SingleTask,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.SmallestScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.UiMode | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation | ConfigChanges.Density)]
 [IntentFilter([Intent.ActionMain], Categories = [Intent.CategoryLeanbackLauncher])]
 public class MainActivity : AvaloniaMainActivity
@@ -97,8 +97,11 @@ public sealed class DashboardApp : SharedApp
             var now = MainActivity.Current?.Intent?.GetBooleanExtra("update-now", false) == true;
             updates.StartAsync().ContinueWith(_ => now ? updates.InstallAsync() : Task.CompletedTask, TaskScheduler.FromCurrentSynchronizationContext());
 #else
-            platform.Updates = new Updates(services.Store, TimeProvider.System, new AndroidInstaller(global::Android.App.Application.Context));
-            _ = platform.Updates.StartAsync();
+            if (!Edition.IsDev) // a release is another app to Android, so it could not replace this one
+            {
+                platform.Updates = new Updates(services.Store, TimeProvider.System, new AndroidInstaller(global::Android.App.Application.Context));
+                _ = platform.Updates.StartAsync();
+            }
 #endif
             _model.SetVisible(true);
         }

@@ -1,4 +1,5 @@
 using System.Security;
+using NetOdometer.Core;
 using NetOdometer.Shared;
 
 namespace NetOdometer.Desktop;
@@ -7,8 +8,8 @@ internal sealed class DesktopServices : PlatformServices
 {
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private static readonly string StartupFile = OperatingSystem.IsMacOS()
-        ? Path.Combine(Home, "Library", "LaunchAgents", "io.github.n_teddy.netodometer.plist")
-        : Path.Combine(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } config ? config : Path.Combine(Home, ".config"), "autostart", "netodometer.desktop");
+        ? Path.Combine(Home, "Library", "LaunchAgents", $"io.github.n_teddy.{Edition.Id}.plist")
+        : Path.Combine(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } config ? config : Path.Combine(Home, ".config"), "autostart", $"{Edition.Id}.desktop");
 
     public override bool CanStartAtLogin => !OperatingSystem.IsWindows();
 
@@ -25,7 +26,7 @@ internal sealed class DesktopServices : PlatformServices
                   <?xml version="1.0" encoding="UTF-8"?>
                   <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
                   <plist version="1.0"><dict>
-                    <key>Label</key><string>io.github.n_teddy.netodometer</string>
+                    <key>Label</key><string>io.github.n_teddy.{Edition.Id}</string>
                     <key>ProgramArguments</key><array><string>{SecurityElement.Escape(program)}</string><string>--tray</string></array>
                     <key>RunAtLoad</key><true/>
                   </dict></plist>
@@ -33,7 +34,7 @@ internal sealed class DesktopServices : PlatformServices
                 : $"""
                   [Desktop Entry]
                   Type=Application
-                  Name=NetOdometer
+                  Name={Edition.Name}
                   Comment=Counts the data this computer uses
                   Exec="{program.Replace("\\", @"\\\\").Replace("\"", "\\\\\"").Replace("`", "\\\\`").Replace("$", "\\\\$").Replace("%", "%%")}" --tray
                   Terminal=false
@@ -46,6 +47,6 @@ internal sealed class DesktopServices : PlatformServices
         if (OperatingSystem.IsMacOS())
             Shell.Run("osascript", "-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", title, text);
         else if (OperatingSystem.IsLinux())
-            Shell.Run("notify-send", "--app-name=NetOdometer", "--", title, text);
+            Shell.Run("notify-send", "--app-name=" + Edition.Name, "--", title, text);
     }
 }

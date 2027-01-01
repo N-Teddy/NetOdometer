@@ -329,7 +329,7 @@ public partial class DashboardView
                     Children =
                     {
                         icon, picture,
-                        new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = "NetOdometer", FontWeight = FontWeight.Medium }, new TextBlock { Text = Words.Get("accessPermit"), Classes = { "muted" }, FontSize = 13, TextWrapping = TextWrapping.Wrap } } },
+                        new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = Edition.Name, FontWeight = FontWeight.Medium }, new TextBlock { Text = Words.Get("accessPermit"), Classes = { "muted" }, FontSize = 13, TextWrapping = TextWrapping.Wrap } } },
                     },
                 },
             };

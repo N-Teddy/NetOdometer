@@ -18,5 +18,5 @@
   <!-- Needed for TVs, which have no touchscreen. -->
   <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
   <uses-feature android:name="android.software.leanback" android:required="false" />
-  <application android:label="NetOdometer" android:icon="@mipmap/icon" android:banner="@drawable/banner" android:allowBackup="false" />
+  <application android:label="${appName}" android:icon="@mipmap/icon" android:banner="@drawable/banner" android:allowBackup="false" />
 </manifest>

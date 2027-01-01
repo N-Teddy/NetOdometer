@@ -1,11 +1,12 @@
 using Microsoft.Win32;
+using NetOdometer.Core;
 
 namespace NetOdometer;
 
 /// <summary>The per-user "start with Windows" entry.</summary>
 internal static class StartupEntry
 {
-    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", Name = "NetOdometer";
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", Name = Edition.Name;
     // Task Manager's Startup page records its own on/off here. An odd first byte means off.
     private const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 

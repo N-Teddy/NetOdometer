@@ -5,6 +5,9 @@
     <OutputType>Exe</OutputType>
     <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
     <ApplicationId>io.github.n_teddy.netodometer</ApplicationId>
+    <!-- Another id makes it another app to Android, with its own files and permissions, beside the released one. -->
+    <ApplicationId Condition="'$(Official)' != 'true'">io.github.n_teddy.netodometer.dev</ApplicationId>
+    <AndroidManifestPlaceholders>appName=$(Product)</AndroidManifestPlaceholders>
     <!-- 1.2.3 becomes 10203. Android only accepts an update with a higher number. -->
     <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse('$(Version)').Major), 10000)), $([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse('$(Version)').Minor), 100)), $([System.Version]::Parse('$(Version)').Build)))))</ApplicationVersion>
     <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>

@@ -36,6 +36,7 @@ internal partial class MainWindow : Window
     public MainWindow(MainViewModel model, Updates? updates)
     {
         InitializeComponent();
+        Title = Edition.Name;
         DataContext = _model = model;
         _updates = updates;
 
@@ -120,7 +121,7 @@ internal partial class MainWindow : Window
         TourAgain.Content = Words.Get("tourAgain");
         FactsTitle.Text = Words.Get("factsTitle");
         Facts.ItemsSource = new[] { Words.Get("factDesk"), Words.Get("factRunning"), Words.Get("factGb"), Words.Format("factHistory", Words.Device(Device)) };
-        VersionText.Text = _updates is null ? Words.Get("versionDemo") : Words.Format("versionLine", _updates.Current);
+        VersionText.Text = _updates is null ? _model.VersionText : Words.Format("versionLine", _updates.Current);
         CloseSettings.Content = Words.Get("closeBtn");
 
         Say(LessButton, "less", tip: true);
@@ -262,7 +263,7 @@ internal partial class MainWindow : Window
         catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
         {
             StartupSwitch.IsChecked = StartupEntry.IsEnabled;
-            MessageBox.Show(this, Words.Get("startup.blocked"), "NetOdometer");
+            MessageBox.Show(this, Words.Get("startup.blocked"), Edition.Name);
         }
     }
 

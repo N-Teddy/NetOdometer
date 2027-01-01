@@ -128,6 +128,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     /// <summary>"All 12 apps", for a screen that lists the rest elsewhere. Null when the list already has them all.</summary>
     public string? AllAppsText { get; private set => Set(ref field, value); }
     public int AppCount { get; private set => Set(ref field, value); }
+    /// <summary>The line under the facts in Settings.</summary>
+    public string VersionText => _source is DemoUsageSource ? Words.Get("versionDemo") : Words.Format("versionLine", Edition.Version);
+
     public string ProgramsTitle => Words.Get(_source.ProgramWord + ".head");
     /// <summary>Shown in place of the programs list when there is nothing to list.</summary>
     public string? ProgramsNote { get; private set => Set(ref field, value); }

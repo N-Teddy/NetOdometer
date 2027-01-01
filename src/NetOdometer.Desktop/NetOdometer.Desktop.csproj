@@ -3,6 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <OutputType>WinExe</OutputType>
     <AssemblyName>netodometer</AssemblyName>
+    <AssemblyName Condition="'$(Official)' != 'true'">netodometer-dev</AssemblyName>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>

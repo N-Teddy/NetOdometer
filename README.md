@@ -96,6 +96,8 @@ dotnet run --project src/NetOdometer.Desktop -- --demo   # Linux, macOS or Windo
 dotnet run --project src/NetOdometer -- --demo           # the Windows app
 ```
 
+Whatever you build is **NetOdometer Dev**: it has its own name, history and startup entry, and doesn't update itself, so it can run beside the released app without touching it. Its data is in folders called `NetOdometer Dev`, and on Android it is a separate app. Only the downloads are built with `-p:Official=true`, which makes the real one.
+
 | Folder | Contents |
 |---|---|
 | `src/NetOdometer.Core` | The SQLite history, periods, limits and dashboard logic, shared by every version |
