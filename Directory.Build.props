@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Authors>N-Teddy</Authors>
     <!-- Whether this is the released app, or the development copy that keeps apart from it. See Edition.cs. -->
     <Official Condition="'$(Official)' == ''">false</Official>
