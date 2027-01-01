@@ -41,6 +41,8 @@
         <Setter Property="CornerRadius" Value="12" />
     </Style>
     <Style Selector="Button.a:focus-visible /template/ Border#Ring"><Setter Property="BorderBrush" Value="{DynamicResource Ink}" /></Style>
+    <!-- The ring reaches over the neighbours, so the one with the focus is drawn last -->
+    <Style Selector="Button.a:focus-visible"><Setter Property="ZIndex" Value="1" /></Style>
     <Style Selector="Button.a:disabled"><Setter Property="Opacity" Value="0.32" /></Style>
     <Style Selector="Panel.tv Button.a /template/ Border#Ring">
         <Setter Property="Margin" Value="-7" />
@@ -213,6 +215,7 @@
         <Setter Property="FontWeight" Value="Medium" />
     </Style>
     <Style Selector="RadioButton.tab:focus-visible /template/ Border#Ring"><Setter Property="BorderBrush" Value="{DynamicResource Ink}" /></Style>
+    <Style Selector="RadioButton.tab:focus-visible"><Setter Property="ZIndex" Value="1" /></Style>
     <Style Selector="Panel.phone RadioButton.tab">
         <Setter Property="Height" Value="40" />
         <Setter Property="Padding" Value="4,0" />
@@ -226,9 +229,11 @@
         <Setter Property="CornerRadius" Value="13" />
         <Setter Property="Padding" Value="3,4" />
     </Style>
+    <!-- Far enough apart that the ring around one does not run into the ivory plate of the chosen one beside it -->
     <Style Selector="Panel.tv RadioButton.tab">
         <Setter Property="Height" Value="40" />
-        <Setter Property="Padding" Value="20,0" />
+        <Setter Property="Padding" Value="18,0" />
+        <Setter Property="Margin" Value="5,0" />
         <Setter Property="CornerRadius" Value="9" />
     </Style>
     <Style Selector="Panel.tv RadioButton.choice">
@@ -281,6 +286,7 @@
         <Setter Property="Margin" Value="21,0,0,0" />
     </Style>
     <Style Selector="ToggleButton.sw:focus-visible /template/ Border#Ring"><Setter Property="BorderBrush" Value="{DynamicResource Ink}" /></Style>
+    <Style Selector="ToggleButton.sw:focus-visible"><Setter Property="ZIndex" Value="1" /></Style>
     <Style Selector="Panel.tv ToggleButton.sw">
         <Setter Property="MinHeight" Value="64" />
         <Setter Property="FontSize" Value="22" />
@@ -469,7 +475,7 @@
     <Style Selector="Panel.tv Button.net">
         <Setter Property="Padding" Value="16,13" />
         <Setter Property="CornerRadius" Value="12" />
-        <Setter Property="Margin" Value="0,0,0,8" />
+        <Setter Property="Margin" Value="0,0,0,10" />
     </Style>
     <Style Selector="Panel.tv Button.net c|Icon.kind"><Setter Property="Size" Value="26" /></Style>
     <Style Selector="Panel.tv Button.net c|PairBar"><Setter Property="IsVisible" Value="False" /></Style>

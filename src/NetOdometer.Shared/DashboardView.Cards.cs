@@ -36,7 +36,7 @@ public partial class DashboardView
 
     private bool IsTv => _form == Form.Tv;
     private bool IsPhone => _form == Form.Phone;
-    private const double RingRoom = 8;
+    private double RingRoom => IsTv ? 16 : 8; // a TV's rings are thicker and stand further out
     private NavigationMethod FocusMethod => IsTv ? NavigationMethod.Directional : _cardByKeys ? NavigationMethod.Tab : NavigationMethod.Pointer;
 
     private void OpenCard(string kind, Control content, Control? owner, Control? focus, double width = double.NaN)

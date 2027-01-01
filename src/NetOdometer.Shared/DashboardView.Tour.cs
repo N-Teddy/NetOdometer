@@ -319,7 +319,7 @@ public partial class DashboardView
                 });
             }
             Grid.SetColumn(right, 2);
-            languages.Margin = new(0, 40, 64, 0);
+            languages.Margin = new(0, 24, 36, 0);
             content = new Panel { Children = { new Grid { ColumnDefinitions = new("*,80,*"), Margin = new(96, 0), Children = { left, right } }, languages } };
         }
         else
