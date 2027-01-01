@@ -58,7 +58,8 @@ public class StoreAndSyncTests
     {
         var source = new FakeSource { Networks = [(Home, true), (Office, false)] };
         using var store = new UsageStore(":memory:");
-        var sync = new UsageSync(source, store, Clock(Now));
+        var clock = Clock(Now);
+        var sync = new UsageSync(source, store, clock);
         await sync.RunAsync(TestContext.Current.CancellationToken);
         Assert.Contains(source.HourCalls, c => c.Network == "wifi:Office");
 
@@ -68,8 +69,27 @@ public class StoreAndSyncTests
         Assert.Equal(["wifi:Home"], source.HourCalls.Select(c => c.Network).Distinct());
 
         source.HourCalls.Clear();
+        clock.Advance(TimeSpan.FromMinutes(11));
         await sync.RunAsync(TestContext.Current.CancellationToken);
         Assert.Empty(source.HourCalls);
+    }
+
+    [Fact]
+    public async Task Traffic_filed_late_for_a_network_that_disconnected_is_still_read()
+    {
+        // Switching networks causes several syncs at once, and Android files the last of the old network's traffic up to half a minute later.
+        var source = new FakeSource { Networks = [(Home, false), (Office, true)] };
+        var clock = Clock(Now);
+        using var store = new UsageStore(":memory:");
+        var sync = new UsageSync(source, store, clock);
+        await sync.RunAsync(TestContext.Current.CancellationToken);
+        source.Networks = [(Home, true), (Office, false)];
+        for (var i = 0; i < 3; i++) await sync.RunAsync(TestContext.Current.CancellationToken);
+
+        source.Hours[(Office.Key, Now)] = new(700, 0);
+        clock.Advance(TimeSpan.FromMinutes(5)); // as often as it syncs while nobody is looking
+        await sync.RunAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(700, store.GetHours(Office.Key, Now, Now.AddHours(1)).Sum(h => h.Traffic.Total));
     }
 
     [Fact]

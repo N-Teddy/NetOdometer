@@ -47,7 +47,12 @@ download() { timeout 120 adb shell "printf 'GET /$1 HTTP/1.0\r\n\r\n' | nc 10.0.
 echo "Android API $api, $(adb shell getprop ro.product.model)"
 adb logcat -G 8M; adb logcat -c
 echo "Time on the device: $(adb shell date | tr -d '\r')"
-adb install -r "$apk" || { echo "FAILED: install"; exit 1; }
+# Now and then a freshly started emulator never answers the first request to install.
+for try in 1 2 3; do
+  timeout 120 adb install -r "$apk" && break
+  (( try < 3 )) || { problem "couldn't install the app"; exit 1; }
+  echo "installing again"; adb kill-server; timeout 60 adb wait-for-device
+done
 if [[ $kind == tv ]]; then adb shell dumpsys package $pkg | grep -q LEANBACK_LAUNCHER || problem "the TV home screen would not list it"; fi
 
 part "First start, usage access not allowed yet"
@@ -106,10 +111,19 @@ end() {
   [[ -n $pid ]] && adb shell run-as $pkg kill -9 "$pid" && sleep 1
   adb shell pidof $pkg | grep -q '[0-9]' && problem "couldn't close the app, so the rest proves little"
 }
-adb shell dumpsys netstats --poll >/dev/null # Android 7 brings its records up to date only now and then
-end
-adb shell cmd jobscheduler run -f $pkg 1; sleep 15
-copy
+# Runs the hourly check with the app closed, and waits until it has saved what it read.
+background() {
+  local synced="SELECT coalesce(max(synced_utc),0) FROM network" before
+  adb shell dumpsys netstats --poll >/dev/null # Android 7 brings its records up to date only now and then
+  end; copy; before=$(query "$synced")
+  adb shell cmd jobscheduler run -f $pkg 1
+  for _ in $(seq 20); do
+    sleep 3; copy
+    (( $(query "$synced") > before )) && { sleep 3; copy; return; }
+  done
+  problem "the background check didn't finish within a minute"
+}
+background
 query "SELECT n.name, sum(rx), sum(tx) FROM hour_usage h JOIN network n ON n.key=h.network GROUP BY 1; SELECT 'app', app, sum(rx) FROM app_usage GROUP BY 2 ORDER BY 3 DESC LIMIT 6;"
 counted=$(query "SELECT coalesce(sum(rx),0) FROM hour_usage")
 received() { adb shell cat /proc/net/dev | tr -d '\r' | awk '$1 != "lo:" && NR > 2 {sum += $2} END {printf "%d", sum}'; }
@@ -120,7 +134,7 @@ compare() { # what the app recorded, against what went through the device's adap
 }
 compare "$counted"
 if (( counted < size )); then
-  problem "counted $counted of $size bytes"
+  problem "counted $counted of $size bytes. Android's own records: $(adb shell dumpsys netstats | tr -d '\r' | sed '/^UID stats/,$d; 1,/^Xt stats/d' | grep -oE 'type=[A-Za-z]+|rb=[0-9]+' | tr '\n' ' ')"
   echo "What Android itself counted:"
   adb shell "cat /proc/net/dev; ip route get 10.0.2.2; dumpsys connectivity | grep -E 'NetworkAgentInfo|Active default'; dumpsys netstats | head -40" | cut -c1-230
 fi
@@ -133,8 +147,7 @@ fi
 
 part "A second download"
 download blob; echo
-adb shell dumpsys netstats --poll >/dev/null
-end; adb shell cmd jobscheduler run -f $pkg 1; sleep 15; copy
+background
 # Android files traffic in blocks of two hours, so what matters here is how far into one this runs.
 echo "Time on the device: $(adb shell date | tr -d '\r')"
 query "SELECT datetime(hour_utc,'unixepoch'), network, rx FROM hour_usage ORDER BY 1"
@@ -153,7 +166,6 @@ if [[ $kind == phone ]]; then
   done
   on_wifi && problem "Wi-Fi is still on, so this proves nothing"
   mobile() { query "SELECT coalesce(sum(rx),0) FROM hour_usage WHERE network='android:mobile'"; }
-  background() { adb shell dumpsys netstats --poll >/dev/null; end; adb shell cmd jobscheduler run -f $pkg 1; sleep 15; copy; }
   over_mobile() { # what it says about a download over mobile data, checked in the background
     local before got after
     background; before=$(mobile); got=$(download small); background; after=$(mobile)
@@ -169,7 +181,17 @@ if [[ $kind == phone ]]; then
     over_mobile "Without the phone permission"
     adb shell pm grant $pkg android.permission.READ_PHONE_STATE
   fi
-  adb shell $as svc wifi enable; sleep 12
+
+  part "From mobile data to Wi-Fi during a download, with the app open"
+  # Android files the last of the mobile traffic after the switch, when the app is already on Wi-Fi.
+  total="SELECT coalesce(sum(rx),0) FROM hour_usage"
+  before=$(query "$total"); open; sleep 10
+  adb shell $as svc wifi enable; sleep 2; got=$(download blob)
+  for _ in $(seq 10); do sleep 10; copy; after=$(query "$total"); (( after - before >= got )) && break; done
+  echo "downloaded ${got:=0}, the open app recorded $((after - before))"
+  (( got >= size )) || problem "the download during the switch didn't work"
+  (( after - before >= got )) || problem "the open app recorded $((after - before)) of $got bytes while the network changed"
+  compare "$after"
 fi
 kill $server
 

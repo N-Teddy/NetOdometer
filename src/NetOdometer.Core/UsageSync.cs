@@ -3,7 +3,13 @@ namespace NetOdometer.Core;
 /// <summary>Copies new usage from the source into the store.</summary>
 public sealed class UsageSync(IUsageSource source, UsageStore store, TimeProvider clock)
 {
-    private HashSet<string>? _connectedLastTime;
+    /// <summary>
+    /// How long a network is still read after it disconnects. The system may file the last of its traffic later:
+    /// Android 7 does so up to half a minute after a switch to Wi-Fi. Long enough for a sync in the tray, too.
+    /// </summary>
+    private static readonly TimeSpan Settling = TimeSpan.FromMinutes(10);
+
+    private readonly Dictionary<string, DateTime> _lastConnected = [];
     private DateTime _lastFullPass;
 
     /// <summary>Makes the next call cover every network again.</summary>
@@ -11,7 +17,7 @@ public sealed class UsageSync(IUsageSource source, UsageStore store, TimeProvide
 
     /// <summary>
     /// Brings the store up to date. The first call, and one an hour after that, covers every network. Calls in
-    /// between only touch networks that are connected or were on the previous call.
+    /// between only touch networks that are connected or were a few minutes ago.
     /// A network that fails does not hold up the rest; its error is thrown at the end.
     /// </summary>
     public async Task RunAsync(CancellationToken cancel = default)
@@ -19,25 +25,24 @@ public sealed class UsageSync(IUsageSource source, UsageStore store, TimeProvide
         await source.PrepareAsync();
         var networks = source.GetNetworks();
         var now = clock.GetUtcNow().UtcDateTime;
-        var everything = _connectedLastTime is null || (now - _lastFullPass).Duration() >= TimeSpan.FromHours(1);
+        var everything = (now - _lastFullPass).Duration() >= TimeSpan.FromHours(1);
         var errors = new List<Exception>();
-        var connected = networks.Where(n => n.Connected).Select(n => n.Network.Key).ToHashSet();
-        foreach (var (network, isConnected) in networks)
+        foreach (var (network, _) in networks.Where(n => n.Connected)) _lastConnected[network.Key] = now;
+        foreach (var (network, _) in networks)
         {
             cancel.ThrowIfCancellationRequested();
             try
             {
                 store.SaveNetwork(network);
-                if (everything || isConnected || _connectedLastTime!.Contains(network.Key))
+                if (everything || (_lastConnected.TryGetValue(network.Key, out var last) && (now - last).Duration() < Settling))
                     await SyncNetworkAsync(network, cancel);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 errors.Add(e);
-                connected.Add(network.Key); // try this one again next time, even if it disconnects
+                _lastConnected[network.Key] = now; // try this one again next time, even if it disconnects
             }
         }
-        _connectedLastTime = connected;
         if (everything && errors.Count == 0) _lastFullPass = now;
         if (errors.Count > 0) throw errors[0];
     }
