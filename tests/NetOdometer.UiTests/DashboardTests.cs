@@ -1,8 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -128,7 +130,7 @@ public class DashboardTests
         s.Save("desktop-dark");
         Assert.True(s.Shows("Rail"));
         Assert.False(s.Shows("TourCard"));
-        Assert.InRange(s.Find<Odometer>("Drums").Value, 1, 100_000);
+        Assert.InRange(s.Find<Odometer>("Drums").Value, 0.001, 100_000); // in GB: little in the first hours of a month
         var scroller = s.Find<ScrollViewer>("DeskScroller");
         Assert.True(scroller.Extent.Height <= scroller.Viewport.Height + 0.5, $"the page is {scroller.Extent.Height} tall in a space of {scroller.Viewport.Height}");
 
@@ -363,12 +365,16 @@ public class DashboardTests
 
         await s.PressAsync(Key.Left);
         Assert.Same(s.Find<RadioButton>("WeekTab"), s.Focused);
+        s.Save("tv-tab");
         await s.PressAsync(Key.Enter);
         Assert.Equal(PeriodKind.Week, s.Model.Kind);
 
         // Down the list of networks, across to the chart, and into a day.
         await s.PressAsync(Key.Down);
         Assert.True(s.Find<ItemsControl>("NetList").IsVisualAncestorOf((Visual)s.Focused!), $"Down from the tabs reached {s.Focused}");
+        await s.PressAsync(Key.Down);
+        s.Save("tv-network");
+        await s.PressAsync(Key.Up);
         await s.PressAsync(Key.Right);
         var chart = s.Find<UsageChart>("Chart");
         Assert.Same(chart, s.Focused);
@@ -400,6 +406,123 @@ public class DashboardTests
         s.Save("tv-settings");
         Assert.True(s.Find<Border>("Card").IsEffectivelyVisible);
     });
+
+    /// <summary>The sides of the focus ring of whatever has the focus that are not drawn in the ring's colour.</summary>
+    private static string CutSides(Screen s)
+    {
+        var control = (Control)s.Focused!;
+        var ring = control.GetVisualDescendants().OfType<Border>().First(b => b.Name == "Ring");
+        var colour = ((ISolidColorBrush)ring.BorderBrush!).Color;
+        var at = ring.TransformToVisual(s.Window)!.Value;
+        var (w, h, t) = (ring.Bounds.Width, ring.Bounds.Height, ring.BorderThickness.Left / 2);
+        // Only the straight part of a side is looked at. On a round button that is its middle.
+        var r = Math.Min(ring.CornerRadius.TopLeft, Math.Min(w, h) / 2);
+        double Along(double length, double share) => r + (length - 2 * r) * share;
+        using var frame = s.Window.CaptureRenderedFrame()!;
+        using var stream = new MemoryStream();
+        frame.Save(stream, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        stream.Position = 0;
+        using var picture = SkiaSharp.SKBitmap.Decode(stream);
+        var cut = new List<string>();
+        foreach (var share in new[] { 0.1, 0.5, 0.9 })
+            foreach (var (side, point) in new[] { ("left", new Point(t, Along(h, share))), ("right", new Point(w - t, Along(h, share))), ("top", new Point(Along(w, share), t)), ("bottom", new Point(Along(w, share), h - t)) })
+            {
+                var p = point.Transform(at);
+                var seen = picture.GetPixel((int)p.X, (int)p.Y);
+                if (!Same(seen) && !cut.Contains(side)) cut.Add(side);
+            }
+        // Just outside it there must be something else, or the ring runs into a neighbour of its own colour and that side is lost.
+        const double beyond = 1.5;
+        foreach (var (side, point) in new[] { ("left", new Point(-beyond, h / 2)), ("right", new Point(w + beyond, h / 2)), ("top", new Point(w / 2, -beyond)), ("bottom", new Point(w / 2, h + beyond)) })
+        {
+            var p = point.Transform(at);
+            if (Same(picture.GetPixel((int)p.X, (int)p.Y))) cut.Add(side + " (runs into what is beside it)");
+        }
+        return string.Join(" ", cut);
+
+        bool Same(SkiaSharp.SKColor seen) => Math.Abs(seen.Red - colour.R) + Math.Abs(seen.Green - colour.G) + Math.Abs(seen.Blue - colour.B) <= 40;
+    }
+
+    /// <summary>
+    /// Puts the focus on everything the remote can reach in one part of the screen, and lists the rings that
+    /// are not whole: cut off by what they are in, or painted over by a neighbour.
+    /// </summary>
+    private static async Task CheckRingsAsync(Screen s, string where, Func<Visual> within, List<string> cut)
+    {
+        List<Control> Reachable() => within().GetVisualDescendants().OfType<Control>()
+            .Where(c => c is Button or ToggleButton && c.Focusable && c.IsEffectivelyVisible && c.IsEffectivelyEnabled).ToList();
+        Assert.NotEmpty(Reachable());
+        for (var i = 0; i < Reachable().Count; i++)
+        {
+            var control = Reachable()[i]; // asked for again each time: the list of networks is written again as figures arrive
+            control.Focus(NavigationMethod.Directional);
+            await s.SettleAsync(0.15);
+            var name = $"{where}, {control.Name ?? control.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault()?.Text ?? control.GetType().Name}";
+            if (s.Focused is not Control focused || !within().IsVisualAncestorOf(focused)) { cut.Add($"{name}: could not take the focus"); continue; }
+            if (CutSides(s) is not { Length: > 0 } sides) continue;
+            cut.Add($"{name}: {sides}");
+            s.Save($"tv-ring-cut-{s.Window.Width}-{cut.Count}");
+        }
+    }
+
+    [Theory]
+    [InlineData(1280, 720)]
+    [InlineData(960, 540)]
+    public async Task Tv_focus_rings_are_whole(int width, int height)
+    {
+        var platform = new On(DeviceKind.Tv) { Updates = new(new UsageStore(":memory:"), TimeProvider.System, new NoInstaller(Path.GetTempPath()), handler: new Feed()) };
+        await OnScreen(width, height, platform, ThemeVariant.Dark, async s =>
+        {
+            var cut = new List<string>();
+            var card = s.Find<Border>("Card");
+            async Task OpenAsync(string button)
+            {
+                s.Find<Button>(button).Focus(NavigationMethod.Directional);
+                await s.PressAsync(Key.Enter);
+                Assert.True(card.IsEffectivelyVisible, $"{button} opened nothing");
+            }
+            async Task CloseAsync()
+            {
+                Assert.True(s.View.GoBack());
+                await s.SettleAsync();
+            }
+
+            await platform.Updates!.StartAsync();
+            await s.SettleAsync();
+            await CheckRingsAsync(s, "the update card", () => card, cut);
+            await CloseAsync();
+
+            // A network in the middle of the list is chosen, so a ring has the ivory plate on one side of it.
+            s.Model.SelectNetwork("wifi:Home");
+            await s.SettleAsync();
+            await CheckRingsAsync(s, "the dashboard", () => s.View, cut);
+
+            // Inside a day there is a way back, and after a step earlier a way forward.
+            s.Find<UsageChart>("Chart").Focus(NavigationMethod.Directional);
+            await s.PressAsync(Key.Enter);
+            s.Find<Button>("EarlierButton").Focus(NavigationMethod.Directional);
+            await s.PressAsync(Key.Enter);
+            Assert.True(s.Find<Button>("LaterButton").IsEffectivelyEnabled);
+            await CheckRingsAsync(s, "a day", () => s.Find<Border>("TvCluster"), cut);
+
+            foreach (var (button, name) in new[] { ("AllAppsButton", "every app"), ("LimitButton", "the limit"), ("SettingsButton", "Settings") })
+            {
+                await OpenAsync(button);
+                await CheckRingsAsync(s, name, () => card, cut);
+                await CloseAsync();
+            }
+            Assert.Empty(cut);
+        });
+    }
+
+    [Fact]
+    public async Task Tv_first_screens_have_whole_rings()
+    {
+        var cut = new List<string>();
+        await OnScreen(1280, 720, new Locked(DeviceKind.Tv, hasScreen: false), ThemeVariant.Dark, s => CheckRingsAsync(s, "asking for access", () => s.Find<Control>("AccessScreen"), cut));
+        await OnScreen(1280, 720, new On(DeviceKind.Tv), ThemeVariant.Dark, s => CheckRingsAsync(s, "the walkthrough", () => s.Find<Border>("TourCard"), cut), newcomer: true);
+        Assert.Empty(cut);
+    }
 
     [Fact]
     public Task Tv_limit_can_be_set_with_only_a_remote() => OnScreen(960, 540, new On(DeviceKind.Tv), ThemeVariant.Dark, async s =>

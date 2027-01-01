@@ -112,7 +112,8 @@
                         </StackPanel>
                         <ScrollViewer Margin="-6,-6,-6,10" Padding="6" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                             <Border Name="DeskNets">
-                                <ItemsControl Name="NetList" ItemsSource="{Binding NetworkRows}" ItemTemplate="{StaticResource NetRow}" />
+                                <!-- A list cuts off what its rows draw outside it, which here is the ring around the row that has the focus -->
+                                <ItemsControl Name="NetList" ClipToBounds="False" ItemsSource="{Binding NetworkRows}" ItemTemplate="{StaticResource NetRow}" />
                             </Border>
                         </ScrollViewer>
                     </DockPanel>
@@ -346,7 +347,7 @@
 
             <!-- ================= A TV: everything on one screen, read from the sofa and worked with five buttons ================= -->
             <DockPanel Name="TvLayout" IsVisible="False">
-                <Border Name="TvCluster" DockPanel.Dock="Top" Background="{StaticResource Panel}" Padding="64,36,64,30" TextElement.Foreground="{StaticResource PanelInk}">
+                <Border Name="TvCluster" DockPanel.Dock="Top" Background="{StaticResource Panel}" Padding="36,24,36,30" TextElement.Foreground="{StaticResource PanelInk}">
                     <StackPanel>
                         <DockPanel Height="48">
                             <c:Icon DockPanel.Dock="Left" Kind="mark" Size="44" Margin="0,0,28,0" VerticalAlignment="Center" />
@@ -364,7 +365,7 @@
                         </Grid>
                     </StackPanel>
                 </Border>
-                <Grid Name="TvBody" Margin="64,30,64,38" ColumnDefinitions="300,56,*">
+                <Grid Name="TvBody" Margin="36,30,36,24" ColumnDefinitions="300,56,*">
                     <!-- The limit sits under the list of networks, where there is room for it, so the chart keeps its height -->
                     <StackPanel Name="TvSide">
                         <Border Name="TvNets" />
