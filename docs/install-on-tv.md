@@ -23,10 +23,10 @@ You can skip this step. The TV asks when you install, and takes you to the right
 
 ## 3. Download NetOdometer
 
-Open Downloader and type the address of the Android file. For version 1.1.0 it is:
+Open Downloader and type the address of the Android file. For version 1.1.1 it is:
 
 ```
-github.com/N-Teddy/NetOdometer/releases/download/v1.1.0/NetOdometer-1.1.0-android.apk
+github.com/N-Teddy/NetOdometer/releases/download/v1.1.1/NetOdometer-1.1.1-android.apk
 ```
 
 For a newer version, copy the address of the file ending in `-android.apk` from the [releases page](https://github.com/N-Teddy/NetOdometer/releases/latest).
@@ -51,7 +51,7 @@ NetOdometer asks for this when it first opens. With it, you see past usage and w
 
 ### If you see a white screen with "CTS Subtype 1 Test String"
 
-Some Fire TVs have no working screen for this. You see that text, or nothing useful, and then you are back where you started. You did nothing wrong, and there are two ways on:
+Some Fire TVs have no working screen for this. You see that text, or nothing useful, and then you are back where you started. You did nothing wrong, and from version 1.1.1 NetOdometer tells you so itself. There are two ways on:
 
 - **Carry on without it.** Choose **Not now**. NetOdometer counts the TV's data from that moment on, but can't show past usage or the separate apps.
 - **Turn it on from a computer.** Follow the next part. You only do this once.
@@ -71,14 +71,14 @@ The TV and the computer must be on the same home network.
    ```
 
 6. The TV asks **Allow USB debugging?** Choose **OK**. If the computer said "unauthorized" or "failed to authenticate", that was only because it was waiting for this.
-7. On the TV, open NetOdometer and leave it on the screen. Then type on the computer:
+7. Type this on the computer:
 
    ```
    ./adb shell appops set io.github.n_teddy.netodometer GET_USAGE_STATS allow
    ```
 
    If it prints nothing, it worked.
-8. On the TV, press the Home button, then open NetOdometer again. The request is gone, and past usage appears after a moment.
+8. On the TV, press the Home button, then open NetOdometer. The request is gone, and past usage appears after a moment.
 9. Turn **ADB Debugging** off again on the TV. NetOdometer keeps its access.
 
 This is Android's standard way to give the permission. It has not been confirmed on every Fire TV model yet. If it doesn't work on yours, please [open an issue](https://github.com/N-Teddy/NetOdometer/issues) with the TV's model.
