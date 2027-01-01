@@ -164,6 +164,7 @@ public static partial class Words
         ["bannerBtn"] = "Allow usage access",
         ["accessOn"] = "Usage access is on. Past usage and apps are in.",
         ["noAccessScreen"] = "This device has no usage access screen.",
+        ["stillNoAccess"] = "Usage access is still off. If a blank or test page opened, this TV has no such screen. Choose Not now to start counting, or use a computer as shown here.",
 
         // The walkthrough
         ["tourSays"] = "Walkthrough",
@@ -337,6 +338,7 @@ public static partial class Words
         ["bannerBtn"] = "Autoriser l’accès",
         ["accessOn"] = "Accès autorisé. L’historique et les applications sont là.",
         ["noAccessScreen"] = "Cet appareil n’a pas d’écran d’accès aux données d’utilisation.",
+        ["stillNoAccess"] = "L’accès est toujours désactivé. Si une page vide ou de test s’est ouverte, ce téléviseur n’a pas cet écran. Choisissez Plus tard pour commencer à compter, ou utilisez un ordinateur comme indiqué ici.",
 
         ["tourSays"] = "Visite guidée",
         ["tourStep"] = "Étape {0} sur {1}",
@@ -510,6 +512,7 @@ public static partial class Words
         ["bannerBtn"] = "Permitir el acceso",
         ["accessOn"] = "Acceso permitido. Ya están el historial y las aplicaciones.",
         ["noAccessScreen"] = "Este dispositivo no tiene pantalla de acceso a datos de uso.",
+        ["stillNoAccess"] = "El acceso sigue desactivado. Si se abrió una página vacía o de prueba, este televisor no tiene esa pantalla. Elige Ahora no para empezar a contar, o usa un ordenador como se indica aquí.",
 
         ["tourSays"] = "Visita guiada",
         ["tourStep"] = "Paso {0} de {1}",

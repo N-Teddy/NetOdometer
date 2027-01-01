@@ -69,7 +69,6 @@ public sealed class DashboardApp : SharedApp
 {
     private MainViewModel? _model;
     private DashboardView? _view;
-    private (bool Usage, bool Mobile) _access;
 
     internal static DashboardApp? Instance { get; private set; }
 
@@ -88,7 +87,7 @@ public sealed class DashboardApp : SharedApp
         if (_model is null)
         {
             var services = Services.Current;
-            _access = Access();
+            services.GainedAccess(); // the first sync then reads the whole history
             _model = new(services.Source, services.Store, TimeProvider.System, new AndroidAppCatalog(global::Android.App.Application.Context));
             _model.LimitReached += services.Notify;
             _ = _model.StartAsync();
@@ -116,25 +115,15 @@ public sealed class DashboardApp : SharedApp
         if (_model is null) return;
         _view?.RefreshAccess();
         _model.SetVisible(true);
-        var access = Access();
         // Access was just switched on, so Android's whole history is readable now.
-        if ((access.Usage && !_access.Usage) || (access.Mobile && !_access.Mobile)) _ = _model.ReimportAsync();
-        _access = access;
+        if (Services.Current.GainedAccess()) _ = _model.ReimportAsync();
         AskForSim();
     }
 
-    /// <summary>What can be read of Android's own records: anything at all, and mobile data.</summary>
-    private static (bool Usage, bool Mobile) Access()
-    {
-        var context = global::Android.App.Application.Context;
-        var usage = UsageAccess.IsAllowed(context);
-        return (usage, usage && SimAccess.CanReadMobile(context));
-    }
-
     /// <summary>Comes after usage access, without which it would be of no use.</summary>
-    private void AskForSim()
+    private static void AskForSim()
     {
-        if (_access.Usage && MainActivity.Current is { } activity) SimAccess.AskOnce(activity, Services.Current.Store);
+        if (Services.Current.CanReadUsage && MainActivity.Current is { } activity) SimAccess.AskOnce(activity, Services.Current.Store);
     }
 
     /// <summary>The top of the dashboard is dark in both themes, so the clock and battery must be light.</summary>

@@ -477,6 +477,22 @@ public class DashboardTests
         });
     }
 
+    /// <summary>Some Fire TVs open a test page that closes by itself, instead of their settings.</summary>
+    [Fact]
+    public Task Tv_says_so_when_its_settings_were_no_use() => OnScreen(1280, 720, new Locked(DeviceKind.Tv), ThemeVariant.Dark, async s =>
+    {
+        await s.PressAsync(Key.Enter);
+        Assert.DoesNotContain(s.Texts, t => t.StartsWith("Usage access is still off."));
+        s.View.RefreshAccess(); // back in the app, with nothing changed
+        await s.SettleAsync(1);
+        Assert.Contains(s.Texts, t => t.StartsWith("Usage access is still off."));
+        Assert.Equal("Open settings", Screen.Says((Button)s.Focused!));
+        s.Save("tv-access-no-use");
+        await s.PressAsync(Key.Right);
+        await s.PressAsync(Key.Enter);
+        Assert.False(s.Shows("AccessScreen"));
+    });
+
     [Fact]
     public Task Tv_asks_for_access_first() => OnScreen(1280, 720, new Locked(DeviceKind.Tv, hasScreen: false), ThemeVariant.Dark, async s =>
     {

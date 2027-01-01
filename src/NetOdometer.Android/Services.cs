@@ -33,6 +33,13 @@ internal sealed class Services
     }
 
     public static Services Current => Instance.Value;
+
+    /// <summary>Whether Android's own records can be read.</summary>
+    public bool CanReadUsage => UsageAccess.IsAllowed(_context);
+
+    /// <summary>True if more of Android's records can be read than last time, even if that changed while the app was closed.</summary>
+    public bool GainedAccess() => ReadAccess.Gained(Store, CanReadUsage, CanReadUsage && SimAccess.CanReadMobile(_context));
+
     public UsageStore Store { get; }
     public AndroidUsageSource Source { get; }
     private NotificationManager Notifications => (NotificationManager)_context.GetSystemService(Context.NotificationService)!;
@@ -74,6 +81,7 @@ internal sealed class CheckJob : JobService
             try
             {
                 var services = Services.Current;
+                services.GainedAccess(); // then this check reads the whole history
                 await new UsageSync(services.Source, services.Store, TimeProvider.System).RunAsync();
                 foreach (var alert in new LimitMonitor(services.Store, TimeProvider.System).Check()) services.Notify(alert);
             }

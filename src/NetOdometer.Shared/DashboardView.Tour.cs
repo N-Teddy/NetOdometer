@@ -25,6 +25,7 @@ public partial class DashboardView
     private TextBlock? _accessNote;
     private bool _help;
     private bool? _hadAccess;
+    private bool _wentForAccess; // Android's settings were opened from here, and the person hasn't been back yet
 
     // ---------- The walkthrough ----------
 
@@ -208,22 +209,29 @@ public partial class DashboardView
         if (has == false && !AccessScreen.IsVisible && !_model.Remembers(AccessAsked)) ShowAccessScreen();
         else if (has != false && AccessScreen.IsVisible) LeaveAccessScreen();
         if (given && IsPhone) ShowToast(Words.Get("accessOn"));
+        // Some TVs open an empty page that closes by itself, which looks like a settings screen from here.
+        if (_wentForAccess && has == false && IsTv)
+        {
+            if (!AccessScreen.IsVisible) ShowAccessScreen();
+            ShowAccessNote("stillNoAccess");
+        }
+        _wentForAccess = false;
     }
 
     private void OnAccess(object? sender, RoutedEventArgs e) => AskAccess();
 
     private void AskAccess()
     {
-        if (_platform.OpenUsageAccess()) return;
+        if (_wentForAccess = _platform.OpenUsageAccess()) return;
         // Some TVs have no such screen. The first screen says what to do then.
-        if (IsTv) { ShowAccessScreen(); ShowAccessNote(); }
+        if (IsTv) { ShowAccessScreen(); ShowAccessNote("noAccessScreen"); }
         else ShowToast(Words.Get("noAccessScreen"));
     }
 
-    private void ShowAccessNote()
+    private void ShowAccessNote(string why)
     {
         if (_accessNote is null) return;
-        (_accessNote.Text, _accessNote.IsVisible) = (Words.Get("noAccessScreen"), true);
+        (_accessNote.Text, _accessNote.IsVisible) = (Words.Get(why), true);
     }
 
     private void LeaveAccessScreen()
@@ -274,7 +282,8 @@ public partial class DashboardView
         go.Click += (_, _) =>
         {
             _model.Remember(AccessAsked);
-            if (!_platform.OpenUsageAccess()) ShowAccessNote();
+            _wentForAccess = _platform.OpenUsageAccess();
+            if (!_wentForAccess) ShowAccessNote("noAccessScreen");
         };
         later.Click += (_, _) =>
         {
