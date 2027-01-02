@@ -34,7 +34,15 @@ It can't be made for iPhone and iPad, where apps can't read this history, or for
 
 ### Windows
 
-Unzip the download and open `NetOdometer.exe`. The first run turns on "Start with Windows", which you can turn off in Settings.
+1. Download the file ending in `-windows-setup.exe` and open it.
+2. If Windows says it protected your PC, choose **More info**, then **Run anyway**. It says that about apps without a paid certificate.
+3. Follow the steps. You can choose another folder or drive. NetOdometer is then in your Start menu.
+
+The first run turns on "Start with Windows", which you can turn off in Settings.
+
+**If you have an unzipped copy from before version 1.2.0,** run the setup too. It closes the old copy and your history stays. You can then delete the old folder.
+
+To remove NetOdometer, open Windows Settings, Apps, Installed apps. It asks whether to delete your history as well.
 
 ### Android phone or tablet
 

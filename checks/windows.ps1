@@ -18,4 +18,6 @@ $left = @(Get-ChildItem $folder -Recurse | Where-Object { $_.Name -like '*.netod
 if ($left.Count) { throw "Left behind: $($left.Name -join ', ')" }
 $new | Stop-Process
 $server | Stop-Process
+# Bash has started Python as a program of its own, which would keep the port.
+Get-CimInstance Win32_Process -Filter "CommandLine LIKE '%http.server 8000%'" | Where-Object Name -like 'python*' | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
 'PASSED'

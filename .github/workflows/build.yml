@@ -23,16 +23,19 @@ jobs:
       - run: dotnet test --project tests/NetOdometer.Tests -c Release --no-build
       - name: Package
         run: |
-          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
-          package() {
-            dotnet publish src/NetOdometer -c Release -r win-x64 --self-contained -p:Official=true -p:DebugType=none -p:Version=$1 -o artifacts/$1/NetOdometer
-            mkdir -p "$2" && (cd artifacts/$1 && 7z a "../../$2/NetOdometer-$1-windows-x64.zip" NetOdometer > /dev/null)
-          }
-          package $version artifacts/downloads
-          package 9.9.9 artifacts/newer
-      - name: Update an installed copy
+          export OFFICIAL=true
+          bash packaging/windows.sh
+          bash packaging/windows.sh 9.9.9
+      - name: Update an unzipped copy
         shell: pwsh
-        run: checks/windows.ps1 (Get-Item artifacts/downloads/*.zip).FullName (Get-Item artifacts/newer/*.zip).FullName 9.9.9
+        run: checks/windows.ps1 (Get-Item artifacts/downloads/*.zip).FullName (Get-Item artifacts/downloads-9.9.9/*.zip).FullName 9.9.9
+      - name: Install, update and uninstall with the setup
+        shell: pwsh
+        run: |
+          # 1.1.1 is the last version without a setup. People will run the setup while it is open.
+          Invoke-WebRequest https://github.com/N-Teddy/NetOdometer/releases/download/v1.1.1/NetOdometer-1.1.1-windows-x64.zip -OutFile artifacts/older.zip
+          Expand-Archive artifacts/older.zip artifacts/older
+          checks/windows-setup.ps1 (Get-Item artifacts/downloads/*setup.exe).FullName (Get-Item artifacts/downloads-9.9.9/*setup.exe).FullName 9.9.9 -Unzipped artifacts/older/NetOdometer/NetOdometer.exe
       - uses: actions/upload-artifact@v4
         with: { name: download-windows, path: artifacts/downloads }
 
@@ -181,4 +184,16 @@ jobs:
           version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
           [[ $GITHUB_REF_NAME == "v$version" ]] || { echo "::error::The tag is $GITHUB_REF_NAME but the app is $version."; exit 1; }
           [[ "${{ needs.android.outputs.key }}" == permanent ]] || { echo "::error::Add the ANDROID_KEY and ANDROID_KEY_PASSWORD secrets first, or this Android version could never be updated."; exit 1; }
-          gh release create "$GITHUB_REF_NAME" downloads/* --title "NetOdometer $version" --generate-notes
+          cat > notes.md <<N
+          ## Which file do I need?
+
+          | Device | File |
+          |---|---|
+          | **Windows** | \`NetOdometer-$version-windows-setup.exe\`: open it and follow the steps |
+          | **Android phone, tablet or TV** | \`NetOdometer-$version-android.apk\` |
+          | **Linux** | \`NetOdometer-$version-linux-x64.tar.gz\`, or \`linux-arm64\` for a Raspberry Pi |
+          | **Mac** | \`NetOdometer-$version-macos-arm64.zip\` for Apple silicon, \`macos-x64\` for Intel |
+
+          The Windows zip is there for copies that were unzipped before there was a setup: they update themselves with it.
+          N
+          gh release create "$GITHUB_REF_NAME" downloads/* --title "NetOdometer $version" --notes-file notes.md --generate-notes

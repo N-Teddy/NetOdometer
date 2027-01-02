@@ -14,7 +14,7 @@ public partial class App : Application
     private const string InstanceName = @"Local\" + Edition.Name;
 
     private Mutex? _instance;
-    private EventWaitHandle? _showSignal;
+    private EventWaitHandle? _showSignal, _quitSignal;
     private UsageStore? _store;
     private MainWindow? _window;
     private Forms.NotifyIcon? _tray;
@@ -42,6 +42,9 @@ public partial class App : Application
                 return;
             }
             ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => Dispatcher.BeginInvoke(ShowWindow), null, Timeout.Infinite, false);
+            // The setup and the uninstaller use this to close the app. See packaging/windows.iss.
+            _quitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName + ".Quit");
+            ThreadPool.RegisterWaitForSingleObject(_quitSignal, (_, _) => Dispatcher.BeginInvoke(Quit), null, Timeout.Infinite, true);
         }
 
         ApplyTheme();
@@ -85,8 +88,8 @@ public partial class App : Application
         if (!demo) RegisterStartup();
         if (!e.Args.Contains("--tray")) ShowWindow();
         await model.StartAsync();
+        if (!demo) await WindowsInstaller.CleanUpAsync();
         if (updates is null) return;
-        if (!demo) await Task.Run(WindowsInstaller.CleanUp);
         await updates.StartAsync();
         if (e.Args.Contains("--update-now")) await updates.InstallAsync();
     }
