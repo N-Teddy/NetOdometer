@@ -23,10 +23,10 @@ You can skip this step. The TV asks when you install, and takes you to the right
 
 ## 3. Download NetOdometer
 
-Open Downloader and type the address of the Android file. For version 1.1.1 it is:
+Open Downloader and type the address of the Android file. For version 1.2.0 it is:
 
 ```
-github.com/N-Teddy/NetOdometer/releases/download/v1.1.1/NetOdometer-1.1.1-android.apk
+github.com/N-Teddy/NetOdometer/releases/download/v1.2.0/NetOdometer-1.2.0-android.apk
 ```
 
 For a newer version, copy the address of the file ending in `-android.apk` from the [releases page](https://github.com/N-Teddy/NetOdometer/releases/latest).
