@@ -32,7 +32,8 @@ public static partial class Words
     public static event Action? Changed;
 
     /// <summary>Uses the language chosen earlier, or else the system's if the app speaks it.</summary>
-    public static void Start(UsageStore store) => Use(store.GetSetting(Setting));
+    /// <param name="installed">The language picked while installing, which comes before the system's.</param>
+    public static void Start(UsageStore store, string? installed = null) => Use(store.GetSetting(Setting) ?? installed);
 
     /// <summary>Changes the language and remembers the choice.</summary>
     public static void Choose(UsageStore store, string code)

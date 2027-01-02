@@ -59,7 +59,7 @@ public partial class App : Application
         }
         // --language fr shows the app in a language other than the one chosen, without changing the choice.
         Words.Changed += KeepCulture;
-        if (Option(e.Args, "--language") is { } language) Words.Use(language); else Words.Start(_store);
+        if (Option(e.Args, "--language") is { } language) Words.Use(language); else Words.Start(_store, WindowsInstaller.Language);
 
         IUsageSource source = demo ? new DemoUsageSource(TimeProvider.System) : new WindowsUsageSource();
         var model = new MainViewModel(source, _store, TimeProvider.System, new AppCatalog());

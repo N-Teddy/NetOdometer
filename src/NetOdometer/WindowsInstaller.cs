@@ -16,6 +16,16 @@ internal sealed class WindowsInstaller(Action quit) : IUpdateInstaller
     // Beside the app, so the files only have to be renamed into place and nothing large lands on another drive.
     private static readonly string Work = Path.Combine(Folder, "update-files");
 
+    /// <summary>The language picked in the setup, which writes it down here. Null in an unzipped copy.</summary>
+    public static string? Language
+    {
+        get
+        {
+            try { return File.ReadAllText(Path.Combine(Folder, "language.txt")).Trim(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        }
+    }
+
     public string FileEnding => IsInstalled ? "-windows-setup.exe" : "-windows-x64.zip";
     public string DownloadFolder => Work;
     public bool CanInstall => true;

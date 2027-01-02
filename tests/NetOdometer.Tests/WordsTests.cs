@@ -30,6 +30,21 @@ public class WordsTests
     }
 
     [Fact]
+    public void The_language_picked_in_the_setup_counts_until_one_is_chosen_in_the_app()
+    {
+        using var store = new UsageStore(":memory:");
+        try
+        {
+            Words.Start(store, "es");
+            Assert.Equal("es", Words.Language);
+            Words.Choose(store, "fr");
+            Words.Start(store, "es");
+            Assert.Equal("fr", Words.Language);
+        }
+        finally { Words.Use("en"); }
+    }
+
+    [Fact]
     public void Dates_follow_each_language()
     {
         var day = new DateOnly(2026, 12, 18);

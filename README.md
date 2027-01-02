@@ -36,7 +36,7 @@ It can't be made for iPhone and iPad, where apps can't read this history, or for
 
 1. Download the file ending in `-windows-setup.exe` and open it.
 2. If Windows says it protected your PC, choose **More info**, then **Run anyway**. It says that about apps without a paid certificate.
-3. Follow the steps. You can choose another folder or drive. NetOdometer is then in your Start menu.
+3. Choose English, French or Spanish, then follow the steps. You can choose another folder or drive. NetOdometer is then in your Start menu.
 
 The first run turns on "Start with Windows", which you can turn off in Settings.
 

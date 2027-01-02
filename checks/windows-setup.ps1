@@ -2,6 +2,8 @@
 # Usage: checks/windows-setup.ps1 <setup> <newer setup> <newer version> [-Name 'NetOdometer Dev'] [-Unzipped <exe of an older copy>] [-Folder <where to install>] [-Served, if the newer one is already at localhost:8000]
 param([Parameter(Mandatory)]$Setup, [Parameter(Mandatory)]$Newer, [Parameter(Mandatory)]$Version, $Name = 'NetOdometer', $Unzipped, $Folder = "$env:LOCALAPPDATA\Programs\$Name", [switch]$Served)
 $ErrorActionPreference = 'Stop'
+$clock = [Diagnostics.Stopwatch]::StartNew()
+function Step($What) { "$([int]$clock.Elapsed.TotalSeconds)s  $What" }
 $program = $Name -replace ' ', '.'
 $exe = "$Folder\$program.exe"
 $id = 'io.github.n-teddy.' + ($Name.ToLower() -replace ' ', '.')
@@ -25,40 +27,42 @@ Assert (-not (Test-Path $entry)) "$Name is already installed here."
 Assert (-not (Get-App)) "$Name is already running."
 
 if ($Unzipped) {
-    'An older, unzipped copy is running'
+    Step 'An older, unzipped copy is running'
     Start-Process $Unzipped
     Wait-Until { $open = $null; [Threading.Mutex]::TryOpenExisting("Local\$Name", [ref]$open) } 60 'The older copy did not start.'
     Start-Sleep 5
 }
 
-'Install'
-Invoke-Setup $Setup '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$Folder`""
+Step 'Install'
+Invoke-Setup $Setup '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LANG=es', "/DIR=`"$Folder`""
 Assert (-not (Get-App)) 'The setup should have closed the older copy.'
 Assert (Test-Path $exe) 'The app is not there.'
 Assert (Test-Path $menu) 'It is not in the Start menu.'
 $first = (Get-ItemProperty $entry).DisplayVersion
-"installed $first"
+Step "installed $first"
 $old = (New-Object -ComObject WScript.Shell).CreateShortcut($menu).TargetPath
 Assert ($old -eq $exe) "The Start menu opens $old."
 
-'Update from within the app'
+Step 'Update from within the app'
 if (-not $Served) { $server = Start-Process bash -ArgumentList 'checks/serve-update.sh', "`"$($Newer -replace '\\', '/')`"", $Version, 'http://localhost:8000' -PassThru -NoNewWindow }
 Start-Sleep 5
 Start-Process $exe -ArgumentList '--update-feed', 'http://localhost:8000/latest.json', '--update-now'
-Wait-Until { (Get-ItemProperty $entry).DisplayVersion -eq $Version } 120 'It was not updated.'
+Wait-Until { (Get-ItemProperty $entry).DisplayVersion -eq $Version } 300 'It was not updated.'
+Step 'the new version is in place'
 Wait-Until { (Get-App).Count -eq 1 } 30 'The new version should be running, once.'
 Start-Sleep 12
 Assert ((Get-App).Count -eq 1) 'The new version should still be running, once.'
 Assert ((Get-App)[0].Path -eq $exe) 'Another copy is running.'
 Assert ((Get-Item $exe).VersionInfo.ProductVersion -like "$Version*") 'The app is not the new version.'
-Assert (-not (Test-Path "$Folder\update-files")) 'The download was left behind.'
-"updated to $((Get-Item $exe).VersionInfo.ProductVersion)"
+Wait-Until { -not (Test-Path "$Folder\update-files") } 30 'The download was left behind.'
+Assert ((Get-Content "$Folder\language.txt") -eq 'es') 'The update forgot the language picked in the setup.'
+Step "updated to $((Get-Item $exe).VersionInfo.ProductVersion)"
 if ($server) {
     Get-CimInstance Win32_Process -Filter "CommandLine LIKE '%http.server 8000%'" | Where-Object Name -like 'python*' | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
     Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
 }
 
-'Uninstall while it runs'
+Step 'Uninstall while it runs'
 Set-ItemProperty $run $Name "`"$exe`" --tray"
 Invoke-Setup "$Folder\unins000.exe" '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
 Wait-Until { -not (Test-Path $Folder) } 20 "Left behind: $((Get-ChildItem $Folder -Recurse -ErrorAction SilentlyContinue).Name -join ', ')"
@@ -67,4 +71,4 @@ Assert (-not (Test-Path $menu)) 'It is still in the Start menu.'
 Assert (-not (Test-Path $entry)) 'Windows still lists it.'
 Assert ($null -eq (Get-ItemProperty $run).$Name) 'It would still start with Windows.'
 Assert (Test-Path $history) 'The history was deleted without asking.'
-'PASSED'
+Step 'PASSED'

@@ -20,7 +20,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19041
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
-ShowLanguageDialog=auto
+ShowLanguageDialog=yes
 WizardStyle=modern dynamic
 WizardSmallImageFile=linux\netodometer.png
 WizardSmallImageFileDynamicDark=linux\netodometer.png
@@ -40,6 +40,11 @@ OutputBaseFilename={#OutputName}
 Name: en; MessagesFile: "compiler:Default.isl"
 Name: fr; MessagesFile: "compiler:Languages\French.isl"
 Name: es; MessagesFile: "compiler:Languages\Spanish.isl"
+
+[Messages]
+en.SelectLanguageLabel=Choose the language for this setup and for {#Name}.
+fr.SelectLanguageLabel=Choisissez la langue de l'installation et de {#Name}.
+es.SelectLanguageLabel=Elija el idioma de la instalación y de {#Name}.
 
 [CustomMessages]
 en.DeleteHistory=Also delete your usage history?%n%nChoose No if you may install {#Name} again.
@@ -61,6 +66,7 @@ Filename: "{app}\{#Exe}"; Description: "{cm:LaunchProgram,{#Name}}"; Flags: nowa
 Filename: "{app}\{#Exe}"; Flags: nowait; Check: IsUpdate
 
 [UninstallDelete]
+Type: files; Name: "{app}\language.txt"
 Type: filesandordirs; Name: "{app}\update-files"
 
 [Code]
@@ -121,7 +127,10 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if CurStep = ssPostInstall then Installed := True;
+  if CurStep <> ssPostInstall then Exit;
+  Installed := True;
+  { The app starts in this language, until another is chosen in its Settings. }
+  SaveStringToFile(ExpandConstant('{app}\language.txt'), ActiveLanguage, False);
 end;
 
 { If an update didn't work out, the version that was there comes back. }
